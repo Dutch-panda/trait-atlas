@@ -1,0 +1,20 @@
+{
+  "name": "big-five-coaching-storage",
+  "main": "index.mjs",
+  "compatibility_date": "2026-11-25",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "ALLOWED_ORIGIN": "https://dutch-panda.github.io" },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "big-five-coaching-responses",
+    "database_id": "36a05b07-79a8-49fa-87c1-00b7f8014574",
+    "migrations_dir": "migrations"
+  }],
+  "ratelimits": [{
+    "name": "REQUEST_LIMIT",
+    "namespace_id": "27345198",
+    "simple": { "limit": 60, "period": 60 }
+  }],
+  "observability": { "enabled": false }
+}
