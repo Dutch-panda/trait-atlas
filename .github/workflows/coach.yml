@@ -12,4 +12,10 @@ jobs:
     if: github.actor == 'Dutch-panda' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Coach sign-in approved"
+      - name: Approve this browser session
+        env:
+          CHALLENGE: ${{ inputs.challenge }}
+          APPROVAL_SECRET: ${{ secrets.COACH_APPROVAL_SECRET }}
+        run: |
+          [[ "$CHALLENGE" =~ ^[a-f0-9]{64}$ ]]
+          curl --fail --silent --show-error -X POST -H "Authorization: Bearer $APPROVAL_SECRET" -H "X-Public-Challenge: $CHALLENGE" https://big-five-coaching-storage.en-mirror.workers.dev/v1/coach/approve

@@ -1,4 +1,4 @@
-import {approved} from './identity.mjs';
+import {approved,approve} from './identity.mjs';
 import { handleCoach } from './coach.mjs';
 import { readJson } from './read-json.mjs';
 const resource = '/v1/assessment';
@@ -24,6 +24,7 @@ export default {
       headers.set('Access-Control-Max-Age', '600');
       return reply(204);
     }
+    if(path==='/v1/coach/approve' && request.method==='POST')return reply(await approve(request,env)?204:403);
     if (!methods.includes(request.method)) return reply(405);
     const token = /^Bearer ([\w-]{43})$/.exec(request.headers.get('Authorization') || '');
     if (!token && !(coach && path === '/v1/coach/workspace' && request.method === 'POST')) return reply(401);

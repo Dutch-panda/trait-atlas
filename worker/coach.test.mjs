@@ -19,19 +19,14 @@ test('reports are generated at submission, encrypted in D1, and readable only by
       all: () => ({ results: db.prepare(sql).all(...args) })
     }) }) }
   };
-  env.COACH_EMAIL='coach@example.test';
+  db.exec(readFileSync(new URL('./migrations/0004_coach_approvals.sql',import.meta.url),'utf8'));
   const verifier='a'.repeat(43);
   const challenge=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))).toString('hex');
-  let signedIn=false;
-  globalThis.sessionStorage={getItem:()=>signedIn?verifier:null};
+  globalThis.sessionStorage={getItem:()=>verifier};
   t.after(()=>delete globalThis.sessionStorage);
-  t.mock.method(globalThis,'fetch',(url,init)=>{
-    if(String(url).includes('api.github.com/users/'))return Response.json({email:env.COACH_EMAIL,id:1});
-    if(String(url).includes('api.github.com/repos/'))return Response.json({workflow_runs:[{actor:{id:1},display_title:'Coach sign-in '+challenge,conclusion:'success',created_at:new Date().toISOString()}]});
-    return worker.fetch(new Request(url,init),env);
-  });
+  t.mock.method(globalThis,'fetch',(url,init)=>worker.fetch(new Request(url,init),env));
   await assert.rejects(createCoachWorkspace());
-  signedIn=true;
+  db.prepare('INSERT INTO coach_approvals VALUES (?,?)').run(challenge,Date.now()+60000);
   const { coachCode, inviteCode } = await createCoachWorkspace();
   assert.equal(await getCoachInvite(coachCode), inviteCode);
   await assert.rejects(getCoachInvite(inviteCode));
