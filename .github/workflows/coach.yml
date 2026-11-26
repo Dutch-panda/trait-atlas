@@ -1,0 +1,15 @@
+name: Coach sign-in
+run-name: Coach sign-in ${{ inputs.challenge }}
+on:
+  workflow_dispatch:
+    inputs:
+      challenge:
+        description: Public sign-in code shown in Trait Atlas
+        required: true
+permissions: {}
+jobs:
+  confirm:
+    if: github.actor == 'Dutch-panda' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Coach sign-in approved"

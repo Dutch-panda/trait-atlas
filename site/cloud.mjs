@@ -40,17 +40,20 @@ function checkAnswers(answers) {
     throw new Error('Complete all 300 questions before saving.');
 }
 
-export async function saveAssessment(receipt, answers, consent) {
+export async function saveAssessment(receipt, answers, consent, metadata = {}) {
   if (consent !== true) throw new Error('Choose whether to save an encrypted copy before continuing.');
   checkAnswers(answers);
   const { key, token } = await keys(receipt);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const plaintext = bytes.encode(JSON.stringify({ instrument, answers }));
+  const { name = '', id = '' } = metadata;
+  if (typeof name !== 'string' || name.length > 120 || typeof id !== 'string' || id.length > 80)
+    throw new Error('Check the session name and reference.');
+  const plaintext = bytes.encode(JSON.stringify({ instrument, answers, name, id }));
   const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
   await request(token, 'PUT', { version: 1, consent: true, iv: b64(iv), ciphertext: b64(ciphertext) });
 }
 
-export async function loadAssessment(receipt) {
+export async function loadAssessmentRecord(receipt) {
   const { key, token } = await keys(receipt);
   const { version, iv, ciphertext } = await (await request(token, 'GET')).json();
   if (version !== 1) throw new Error('This saved assessment uses an unsupported format.');
@@ -58,7 +61,11 @@ export async function loadAssessment(receipt) {
   const saved = JSON.parse(new TextDecoder().decode(plaintext));
   if (saved.instrument !== instrument) throw new Error('This saved assessment uses a different questionnaire.');
   checkAnswers(saved.answers);
-  return saved.answers;
+  return { answers: saved.answers, name: saved.name ?? '', id: saved.id ?? '' };
+}
+
+export async function loadAssessment(receipt) {
+  return (await loadAssessmentRecord(receipt)).answers;
 }
 
 export async function deleteAssessment(receipt) {

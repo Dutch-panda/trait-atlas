@@ -1,76 +1,209 @@
-import {items,score,instrumentVersion} from './assessment.mjs'
+import {items,score} from './assessment.mjs'
+import {itemsFa} from './items-fa.mjs'
 import {reportModel,downloadReport} from './reports.mjs'
-import {createReceipt,saveAssessment,deleteAssessment,loadAssessment} from './cloud.mjs'
+import {createReceipt,saveAssessment,deleteAssessment,loadAssessmentRecord} from './cloud.mjs'
+import {createCoachWorkspace,getCoachInvite,submitToCoach,listCoachReports,readCoachReport,deleteCoachReport} from './coach-cloud.mjs'
+import {newSession,initialSession,openSession,sessions,saveSession,clearSessions,storageOK} from './sessions.mjs'
 import {drawTerrain} from './terrain.mjs'
 
-const main=document.querySelector('main'), dialog=document.querySelector('dialog')
-const key='trait-atlas:'+instrumentVersion, size=10
-const fresh=()=>({answers:Array(items.length).fill(null),page:0,complete:false,receipt:null,synced:false})
-let localOK=true, state=fresh(), busy=false
-try {
-  const saved=JSON.parse(localStorage.getItem(key))
-  if(saved && Array.isArray(saved.answers) && saved.answers.length===items.length && saved.answers.every(v=>v===null||Number.isInteger(v)&&v>=1&&v<=5)) {
-    state={...fresh(),...saved}
-    state.page=Math.max(0,Math.min(Math.ceil(items.length/size)-1,Math.floor(Number(state.page)||0)))
-    state.complete=Boolean(state.complete&&state.answers.every(Boolean))
-  }
-} catch {localOK=false}
-function persist(){try{localStorage.setItem(key,JSON.stringify(state));localOK=true}catch{localOK=false}}
-const count=()=>state.answers.filter(Boolean).length
-const act=(id,label,cls='secondary')=>'<button class="'+cls+'" data-action="'+id+'">'+label+'</button>'
-const labels=['Very inaccurate','Moderately inaccurate','Neither inaccurate nor accurate','Moderately accurate','Very accurate']
-const descriptions={Openness:'How you engage with ideas, imagination, and unfamiliar experiences.',Conscientiousness:'How you approach planning, commitments, and follow-through.',Extraversion:'How you engage with activity, stimulation, and other people.',Agreeableness:'How you balance cooperation, trust, and speaking your mind.',Neuroticism:'How readily you experience stress and other difficult feelings.'}
-const paths=['<path d="M3 5c4-1 6-1 9 1 3-2 5-2 9-1v14c-4-1-6-1-9 1-3-2-5-2-9-1zM12 6v14"/>','<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>','<path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6"/>']
+const main=document.querySelector('main'), dialog=document.querySelector('dialog'), pageSize=10
+let lang='en'
+try{if(localStorage.getItem('trait-atlas:language')==='fa')lang='fa'}catch{}
+let state=initialSession(),coachCode='',inviteCode='',documents=[],pending=false,notice=''
+const t=(en,fa)=>lang==='fa'?fa:en
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const number=n=>Number(n).toLocaleString(lang==='fa'?'fa-IR':'en-US',{maximumFractionDigits:2})
+const date=s=>new Date(s).toLocaleDateString(lang==='fa'?'fa-IR':'en-US',{year:'numeric',month:'short',day:'numeric'})
+const title=s=>s.name||t('Earlier session','جلسهٔ قبلی')
+const short=id=>'<bdi>'+esc(id.slice(0,8))+'</bdi>'
+const ref=s=>esc(title(s))+' · '+short(s.id)
+const answered=s=>s.answers.filter(Boolean).length
+const button=(action,label,cls='secondary')=>'<button type="button" class="'+cls+'" data-action="'+action+'">'+label+'</button>'
+const link=(page,label,cls='link')=>'<a class="'+cls+'" href="#'+page+'">'+label+'</a>'
+const heading=(tag,header)=>'<div class="eyebrow">'+tag+'</div><h1>'+header+'</h1>'
+const wrap=html=>'<div class="wide">'+html+'</div>'
+const field=(id,label,attrs)=>'<label class="formfield">'+label+'<input id="'+id+'" '+attrs+'></label>'
+const submit=label=>'<button class="primary" type="submit">'+label+'</button>'
+const options=()=>lang==='fa'?['اصلاً شبیه من نیست','چندان شبیه من نیست','نه شبیه من است نه دور از من','تا حد زیادی شبیه من است','کاملاً شبیه من است']:['Very inaccurate','Moderately inaccurate','Neither inaccurate nor accurate','Moderately accurate','Very accurate']
+function modal(html){document.querySelector('#dialogContent').innerHTML=html;if(!dialog.open)dialog.showModal()}
+function go(page){if(location.hash==='#'+page)render();else location.hash=page}
+function activeInvite(){
+ const hash=location.hash.slice(1)
+ return hash.startsWith('invite/')?hash.slice(7):''
+}
+function nameForm(invite='',existing=null){
+ const why=invite?t('This invitation connects this session to a coach. After you finish, you choose whether to send a report.','این دعوت‌نامه جلسه را به مربی وصل می‌کند. در پایان خودت تصمیم می‌گیری که گزارش را برای مربی بفرستی.'):
+ t('Choose a label you will recognize later. A nickname or a project name works.','نامی انتخاب کن که بعداً یادت بماند؛ مثلاً نام مستعار یا اسم پروژه.')
+ return '<form id="sessionForm" class="sheet" data-invite="'+esc(invite)+'" data-existing="'+esc(existing?.id)+'"><h2>'+t('Name your session','برای جلسه نام بگذار')+'</h2><p>'+why+'</p>'+field('sessionName',t('Session name','نام جلسه'),'maxlength="80" required autocomplete="off" dir="auto" value="'+esc(existing?.name)+'"')+submit(t('Continue','ادامه'))+'</form>'
+}
+function chrome(){
+ document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr'
+ document.querySelector('nav').innerHTML=[['overview',t('Overview','خانه')],['sessions',t('My sessions','جلسه‌های من')],['assessment',t('Assessment','آزمون')],['reports',t('Results','نتیجه‌ها')],['coach',t('Coach','مربی')]].map(([id,label])=>link(id,label,'')).join('')
+ const l=document.querySelector('#language');l.textContent=t('فارسی','English');l.lang=t('fa','en')
+ document.querySelector('.skip').textContent=t('Skip to content','رفتن به محتوای اصلی')
+ document.querySelector('nav').ariaLabel=t('Workspace','بخش‌های برنامه')
+ document.querySelector('.close').ariaLabel=t('Close','بستن')
+ document.querySelector('#footer-actions').innerHTML=button('guide',t('Field guide','راهنما'),'link')+button('privacy',t('Privacy & storage','حریم خصوصی و ذخیره'),'link')
+}
+const icons=['<path d="M3 5c4-1 6-1 9 1 3-2 5-2 9-1v14c-4-1-6-1-9 1-3-2-5-2-9-1zM12 6v14"/>','<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>','<path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6"/>']
 function overview(){
  const cards=[
- ['The assessment','Rate 300 statements about how you usually think, feel, and act.','Open assessment','#assessment'],
- ['Career directions','Explore work environments and example roles through your trait profile.','Explore career directions','#careers'],
- ['Coaching reports','Download a personal summary and a detailed guide for your coaching session.','View reports','#reports']]
- main.innerHTML='<section class="hero"><div class="intro"><div class="eyebrow"><i></i> Career exploration</div><h1>Your personality,<br>mapped.</h1><p>Explore the five dimensions of your personality and what they could mean for your next step in work or study.</p><div class="actions"><a class="primary" href="'+(state.complete?'#reports':'#assessment')+'">'+(state.complete?'View your profile':count()?'Resume assessment':'Start assessment')+' <span aria-hidden="true">→</span></a><span class="small">300 statements · Self-paced</span></div></div><div class="chart"><canvas aria-hidden="true"></canvas><span class="map-label">Fig. 01 &nbsp; / &nbsp; Trait landscape</span></div></section><div class="sectionhead"><h2>Your workspace</h2></div><div class="cards">'+cards.map(([title,desc,link,href],i)=>'<article class="card"><span class="icon '+['sage','clay','blue'][i]+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+paths[i]+'</svg></span><h3>'+title+'</h3><p>'+desc+'</p><a class="link" href="'+href+'">'+link+' →</a></article>').join('')+'</div><div class="sectionhead"><h2>The five dimensions</h2></div><div class="traits">'+Object.entries(descriptions).map(([n,d])=>'<article class="trait"><h3>'+n+'</h3><p>'+d+'</p></article>').join('')+'</div>'
+ [t('My sessions','جلسه‌های من'),t('Name an assessment, start another, or return to a saved draft.','یک آزمون را نام‌گذاری کن، آزمون تازه‌ای بساز یا آزمون قبلی را ادامه بده.'),'sessions'],
+ [t('Career directions','مسیرهای شغلی'),t('Explore work environments and sample roles through your trait profile.','با توجه به ویژگی‌هایت چند محیط کاری و شغل را بررسی کن.'),'careers'],
+ [t('My results','نتیجه‌های من'),t('Read your personal report and choose what to share with your coach.','گزارش خودت را بخوان و تصمیم بگیر چه چیزی را با مربی در میان بگذاری.'),'reports']]
+ main.innerHTML='<section class="hero"><div class="intro">'+heading(t('Career exploration','شناخت مسیر شغلی'),t('Your personality,<br>mapped.','نقشهٔ شخصیت تو'))+'<p>'+t('Explore five dimensions of your personality and what they could mean for your next step in work or study.','پنج ویژگی شخصیتت را بشناس و ببین چطور می‌توانند در انتخاب مسیر درس یا کار کمکت کنند.')+'</p><div class="actions">'+link(state?.complete?'reports':'assessment',state?.complete?t('View your profile','دیدن نتیجه'):state?t('Resume assessment','ادامهٔ آزمون'):t('Start assessment','شروع آزمون'),'primary')+'<span class="small">'+t('300 statements · Self-paced','۳۰۰ جمله · با سرعت خودت')+'</span></div></div><div class="chart"><canvas aria-hidden="true"></canvas><span class="map-label">'+t('Fig. 01 / Trait landscape','شکل ۱ / نقشهٔ ویژگی‌ها')+'</span></div></section><div class="sectionhead"><h2>'+t('Your workspace','میز کار تو')+'</h2></div><div class="cards">'+cards.map(([h,d,p],i)=>'<article class="card"><span class="icon '+['sage','clay','blue'][i]+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+icons[i]+'</svg></span><h3>'+h+'</h3><p>'+d+'</p>'+link(p,t('Open →','ورود ←'))+'</article>').join('')+'</div>'
  drawTerrain(main.querySelector('canvas'))
+ const names=lang==='fa'?['پذیرش تجربه‌های تازه','مسئولیت‌پذیری','برون‌گرایی','سازگاری با دیگران','حساسیت به فشار روانی']:['Openness','Conscientiousness','Extraversion','Agreeableness','Neuroticism']
+ const defs=lang==='fa'?['علاقه به ایده‌ها و تجربه‌های تازه.','شیوهٔ برنامه‌ریزی و پیگیری کارها.','تمایل به فعالیت و بودن در جمع.','شیوهٔ اعتماد، گفت‌وگو و همکاری.','واکنش تو به فشار و احساسات ناخوشایند.']:['How you approach ideas and new experiences.','How you plan and follow through.','How you engage with activity and company.','How you approach trust and cooperation.','How you tend to experience stress.']
+ main.insertAdjacentHTML('beforeend','<div class="sectionhead"><h2>'+t('The five dimensions','پنج ویژگی اصلی')+'</h2></div><div class="traits">'+names.map((n,i)=>'<article class="trait"><h3>'+n+'</h3><p>'+defs[i]+'</p></article>').join('')+'</div>')
+}
+function sessionList(){
+ const all=sessions()
+ main.innerHTML=wrap(heading(t('Workspace','میز کار'),t('My sessions','جلسه‌های من'))+'<p class="lede">'+t('Sessions on this browser. Each has its own name and reference.','این جلسه‌ها در همین مرورگر ذخیره شده‌اند. هر جلسه نام و شناسهٔ جدا دارد.')+'</p><div class="actions">'+link('new',t('New session','جلسهٔ تازه'),'primary')+button('recover',t('Restore a cloud save','بازیابی از فضای ابری'))+'</div><section class="sheet">'+(all.length?all.map(s=>'<div class="session-row"><div><strong>'+ref(s)+'</strong><p>'+esc(date(s.createdAt))+' · '+(s.complete?t('Complete','تکمیل‌شده'):number(answered(s))+' / '+number(items.length))+'</p></div><button class="secondary" data-open="'+esc(s.id)+'">'+(s.complete?t('View results','دیدن نتیجه'):t('Continue','ادامه'))+'</button></div>').join(''):t('Your first session will appear here.','اولین جلسه‌ات اینجا دیده می‌شود.'))+'</section>')
 }
 function assessment(){
+ if(!state?.name){main.innerHTML=wrap(nameForm('',state));return}
  if(state.complete){results(false);return}
- const start=state.page*size, end=Math.min(start+size,items.length)
- main.innerHTML='<div class="wide"><div class="eyebrow">Big Five · IPIP-NEO-300</div><h1>The assessment</h1><p class="lede">Rate each statement as a description of yourself as you generally are today. You can pause and return on this browser.</p>'+(state.page===0?'<p class="small">Some items ask about mood, beliefs, politics, or religion. You can stop at any point. Your answers stay on this device unless you choose cloud storage.</p>':'')+'<div class="sheet"><div class="score"><b>Page '+(state.page+1)+' of '+Math.ceil(items.length/size)+'</b><span class="small" id="count"></span></div><div class="meter"><b></b></div></div><form id="questions" class="sheet">'+items.slice(start,end).map((q,i)=>'<fieldset class="question"><legend><span class="number">'+String(start+i+1).padStart(3,'0')+'</span>'+q.text+'</legend><div class="options">'+labels.map((l,k)=>'<label><input required type="radio" name="q'+(i+start)+'" value="'+(k+1)+'" '+(state.answers[i+start]===k+1?'checked':'')+'><span>'+l+'</span></label>').join('')+'</div></fieldset>').join('')+'<div class="actions">'+(start?'<button type="button" class="secondary" data-action="previous">← Back</button>':'')+'<button class="primary">'+(end===items.length?'Create my reports':'Next page →')+'</button></div></form><p id="device" class="small"></p></div>'
+ const start=state.page*pageSize,end=start+pageSize
+ main.innerHTML=wrap(heading('IPIP-NEO-300',t('The assessment','آزمون شخصیت'))+'<p class="session-title">'+ref(state)+'</p><p class="lede">'+t('Choose how well each statement describes you most of the time. You can pause and return on this browser.','برای هر جمله مشخص کن چقدر به رفتار معمول تو شبیه است. می‌توانی استراحت کنی و بعد با همین مرورگر برگردی.')+'</p>'+(start===0?'<p class="small">'+t('Some items ask about feelings, beliefs, politics, or religion. You can stop at any point.','بعضی جمله‌ها دربارهٔ احساسات، باورها، سیاست یا دین هستند. هر وقت خواستی می‌توانی آزمون را متوقف کنی.')+'</p>':'')+(lang==='fa'?'<p class="small">ترجمهٔ فارسی این پروژه برای خودشناسی است و هنوز اعتبارسنجی پژوهشی نشده است.</p>':'')+'<div class="sheet"><div class="score"><b>'+t('Page ','صفحهٔ ')+number(state.page+1)+t(' of ',' از ')+number(30)+'</b><span id="count"></span></div><div class="meter"><b></b></div></div><form id="questions" class="sheet">'+items.slice(start,end).map((q,i)=>'<fieldset class="question"><legend><span class="number">'+number(start+i+1)+'</span>'+esc(lang==='fa'?itemsFa[start+i]:q.text)+'</legend><div class="options">'+options().map((l,k)=>'<label><input required type="radio" name="q'+(start+i)+'" value="'+(k+1)+'" '+(state.answers[start+i]===k+1?'checked':'')+'><span>'+l+'</span></label>').join('')+'</div></fieldset>').join('')+'<div class="actions">'+(start?button('prev',t('Back','قبلی')):'')+submit(end===items.length?t('View my results','دیدن نتیجهٔ من'):t('Next page','صفحهٔ بعد'))+'</div></form><p class="small" id="device"></p>')
  progress()
 }
 function progress(){
- document.querySelector('#count').textContent=count()+' / '+items.length+' answered'
- document.querySelector('.meter b').style.width=(count()/items.length*100)+'%'
- document.querySelector('#device').textContent=localOK?'Progress is saved in this browser.':'Browser storage is unavailable. Keep this tab open.'
+ document.querySelector('#count').textContent=number(answered(state))+' / '+number(items.length)
+ document.querySelector('.meter b').style.width=answered(state)/3+'%'
+ document.querySelector('#device').textContent=storageOK?t('Saved in this browser.','در این مرورگر ذخیره شد.'):t('Browser storage is unavailable. Keep this tab open.','ذخیره در مرورگر ممکن نیست. این صفحه را باز نگه دار.')
 }
 function results(careers){
- const title=careers?'Career directions':'Your reports'
- if(!state.complete){main.innerHTML='<div class="wide"><div class="eyebrow">Your workspace</div><h1>'+title+'</h1><section class="sheet"><h2>Your profile starts here</h2><p>Complete the assessment to see your five trait scores, explore career clusters, and download both reports.</p><div class="actions"><a class="primary" href="#assessment">'+(count()?'Resume assessment':'Start assessment')+' →</a>'+act('recover','Restore a cloud save')+'</div></section></div>';return}
- const m=reportModel(score(state.answers))
- main.innerHTML='<div class="wide"><div class="eyebrow">Completed assessment · 300 items</div><h1>'+title+'</h1>'+(careers?'':'<section class="sheet"><h2>Personality profile</h2><p>These are average responses on a 1–5 scale. Each trait describes a different part of your experience.</p>'+m.traits.map(t=>'<details><summary>'+t.name+' · '+t.value.toFixed(2)+' / 5</summary><p>'+t.summary+' '+t.detail+'</p></details>').join('')+'</section>')+'<section class="sheet"><h2>Career clusters to explore</h2><p>Use these suggestions as conversation starters. Your interests, skills, and experiences also shape what suits you.</p>'+m.clusters.map(c=>'<details '+(careers?'open':'')+'><summary>'+c.name+'</summary><p>'+c.jobs.join(' · ')+'</p><p>'+c.reason+'</p><p><b>Try it</b> &nbsp;'+c.experiment+'</p></details>').join('')+'</section><section class="sheet"><h2>Take your reports with you</h2><p>Your personal PDF explains your scores and possible work environments. The coach edition adds facet detail, session questions, and activities. Both are generated on this device.</p><div class="actions">'+act('personal','Download personal PDF','primary')+act('coach','Download coach PDF')+'</div></section><section class="sheet"><h2>Private cloud copy</h2><p>Save your 300 responses in Cloudflare D1. Anyone with your recovery key can restore or delete this copy. Keep the key private.</p><div class="actions">'+(state.synced?act('key','Show recovery key')+act('remove','Delete cloud copy'):act('save','Save my answers to Cloudflare'))+'</div><p role="status" id="status"></p></section></div>'
+ if(!state?.complete){
+  main.innerHTML=wrap(heading(t('Workspace','میز کار'),t('My results','نتیجه‌های من'))+'<section class="sheet"><p>'+t('Complete a session to see its results, or open a previous session.','برای دیدن نتیجه، آزمون را کامل کن یا یک جلسهٔ قبلی را باز کن.')+'</p><div class="actions">'+link('assessment',t('Open assessment','ورود به آزمون'),'primary')+link('sessions',t('My sessions','جلسه‌های من'))+'</div></section>');return
+ }
+ if(!state.name){main.innerHTML=wrap(nameForm('',state));return}
+ const m=reportModel(score(state.answers),lang)
+ const share=state.shared?t('A separate document was saved in your coach’s workspace.','یک گزارش جدا در فضای خصوصی مربی ذخیره شد.'):
+ '<form id="shareForm"><p>'+t('Send your answers and session label to the coaching service to create a separate report for the coach who gave you the invitation. Sharing is optional.','اگر بخواهی، پاسخ‌ها و نام جلسه به سامانه فرستاده می‌شوند تا گزارشی جدا برای مربی‌ای که دعوت‌نامه را به تو داده ساخته شود.')+'</p>'+(!state.invite?field('inviteInput',t('Coach invitation link or code','پیوند یا کد دعوت مربی'),'dir="ltr" required autocomplete="off"'):'')+'<label class="check"><input required type="checkbox">'+t('I agree to share this named assessment with my coach.','موافقم نتیجهٔ این جلسه با نام آن برای مربی من فرستاده شود.')+'</label>'+submit(t('Send to my coach','فرستادن برای مربی'))+'</form>'
+ main.innerHTML=wrap(heading(t('Completed assessment','آزمون تکمیل‌شده'),careers?t('Career directions','مسیرهای شغلی'):t('My results','نتیجه‌های من'))+'<p class="session-title">'+ref(state)+' · '+esc(date(state.createdAt))+'</p>'+(careers?'':'<section class="sheet"><h2>'+t('Personality profile','ویژگی‌های شخصیت')+'</h2><p>'+t('Scores are averages on a scale from 1 to 5.','نمره‌ها میانگین پاسخ‌ها هستند و از ۱ تا ۵ تغییر می‌کنند.')+'</p>'+m.traits.map(v=>'<details><summary>'+esc(v.name)+' · '+number(v.value)+' / '+number(5)+'</summary><p>'+esc(v.summary)+' '+esc(v.detail)+'</p></details>').join('')+'</section>')+'<section class="sheet"><h2>'+t('Career clusters to explore','گروه‌های شغلی پیشنهادی')+'</h2><p>'+t('Consider your skills, interests, and opportunities alongside these suggestions.','هنگام بررسی این پیشنهادها، به مهارت‌ها، علاقه‌ها و فرصت‌هایت هم توجه کن.')+'</p>'+m.clusters.map(c=>'<details '+(careers?'open':'')+'><summary>'+esc(c.name)+'</summary><p>'+esc(c.jobs.join(' · '))+'</p><p>'+esc(c.reason)+'</p><p>'+esc(c.experiment)+'</p></details>').join('')+'</section><section class="sheet"><h2>'+t('Personal report','گزارش شخصی')+'</h2>'+button('personal',t('Download personal PDF','دریافت گزارش شخصی PDF'),'primary')+'</section><section class="sheet"><h2>'+t('Share with my coach','فرستادن برای مربی')+'</h2>'+share+'</section><section class="sheet"><h2>'+t('My private cloud copy','نسخهٔ ابری شخصی من')+'</h2><p>'+t('Store an encrypted backup. Anyone with your recovery key can restore or delete your personal copy.','می‌توانی یک نسخهٔ رمزگذاری‌شده ذخیره کنی. هر کس کلید بازیابی تو را داشته باشد می‌تواند نسخهٔ شخصی را بازیابی یا پاک کند.')+'</p><div class="actions">'+(state.synced?button('key',t('Show recovery key','نمایش کلید بازیابی'))+button('remove',t('Delete my cloud copy','پاک کردن نسخهٔ ابری من')):button('save',t('Save my cloud copy','ذخیرهٔ نسخهٔ ابری من')))+'</div></section>')
 }
-function modal(html){document.querySelector('#dialogContent').innerHTML=html;if(!dialog.open)dialog.showModal()}
-function render(){const page=location.hash.slice(1)||'overview';document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+(page==='careers'?'reports':page))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});if(page==='assessment')assessment();else if(page==='reports'||page==='careers')results(page==='careers');else overview()}
-function redraw(){render();scrollTo(0,0);main.focus({preventScroll:true})}
-window.addEventListener('hashchange',redraw)
-document.addEventListener('change',e=>{if(e.target.matches('#questions input')){state.answers[Number(e.target.name.slice(1))]=Number(e.target.value);persist();progress()}})
-document.addEventListener('submit',e=>{if(e.target.id!=='questions')return;e.preventDefault();if((state.page+1)*size>=items.length){score(state.answers);state.complete=true;persist();location.hash='reports'}else{state.page++;persist();redraw()}})
-function showKey(){modal('<h2>Your recovery key</h2><p>Store this key somewhere private.</p><input aria-label="Recovery key" readonly style="width:100%;padding:10px" id="recoveryKey">');document.querySelector('#recoveryKey').value=state.receipt;document.querySelector('#recoveryKey').select()}
-document.addEventListener('click',async e=>{
- const btn=e.target.closest('[data-action]');if(!btn)return
- const a=btn.dataset.action
- if(a==='guide')modal('<div class="eyebrow">Field guide</div><h2>Reading your atlas</h2><p>The full-length IPIP inventory covers five broad traits and 30 narrower facets. Choose the answer that describes your usual behavior. Every question uses the same five-point scale.</p><p>Some items are reverse-scored. Reports use average scores and explain patterns in your answers. Career clusters are editorial suggestions you can explore in a coaching session.</p><a href="https://ipip.ori.org/newNEOFacetsKey.htm" target="_blank" rel="noreferrer">Read the original IPIP scoring key ↗</a>')
- if(a==='privacy')modal('<h2>Privacy &amp; storage</h2><p>This browser stores your answers and progress. On a shared device, clear them when you finish. A cloud copy is optional and contains your responses. The recovery key gives access to that copy.</p><p>GitHub Pages hosts this site. Cloudflare handles requests when you use cloud storage. Both reports are created locally.</p>'+act('clear','Clear this browser'))
- if(a==='clear')modal('<h2>Clear this browser?</h2><p>This erases the local assessment and recovery key. Save your key first if you want access to an existing cloud copy.</p>'+act('clearYes','Erase local data','primary'))
- if(a==='clearYes'){try{localStorage.removeItem(key)}catch{}state=fresh();dialog.close();location.hash='overview';redraw()}
- if(a==='previous'){state.page--;persist();redraw()}
- if(a==='key')showKey()
- if(a==='recover')modal('<h2>Restore a cloud save</h2><p>Enter your recovery key. Restoring replaces any draft in this browser.</p><input id="restoreKey" aria-label="Recovery key" autocomplete="off" style="width:100%;padding:10px"><div class="actions">'+act('restore','Restore answers','primary')+'</div>')
- if(a==='remove')modal('<h2>Delete the cloud copy?</h2><p>This permanently deletes the responses linked to your key. Your local reports will still be available.</p>'+act('delete','Delete cloud copy','primary'))
- if(!['restore','save','delete','personal','coach'].includes(a)||busy)return
- busy=true;btn.disabled=true
- try{
- if(a==='personal'||a==='coach'){await downloadReport(score(state.answers),a==='coach')}
- if(a==='restore'){const receipt=document.querySelector('#restoreKey').value.trim(),answers=await loadAssessment(receipt);score(answers);state={...fresh(),answers,receipt,synced:true,complete:true};persist();dialog.close();location.hash='reports';redraw()}
- if(a==='save'){state.receipt||=createReceipt();persist();await saveAssessment(state.receipt,state.answers,true);state.synced=true;persist();render();showKey()}
- if(a==='delete'){await deleteAssessment(state.receipt);state.synced=false;state.receipt=null;persist();dialog.close();render();document.querySelector('#status').textContent='Cloud copy deleted.'}
- }catch(error){modal('<h2>Couldn’t finish that action</h2><p id="errorText"></p>');document.querySelector('#errorText').textContent=error.message||'Try again.'}finally{busy=false;btn.disabled=false}
+function coach(){
+ const signin='<section class="sheet"><h2>'+t('Verify coach identity','تأیید هویت مربی')+'</h2><p>'+t('Generate a sign-in code, open GitHub, and choose Run workflow on main. Paste the code and run it. After it succeeds, return here to open or create your workspace. Approval lasts one hour in this tab.','یک کد ورود بساز و گیت‌هاب را باز کن. در شاخهٔ main گزینهٔ Run workflow را بزن، کد را وارد کن و اجرا کن. پس از موفقیت، به این صفحه برگرد و فضای مربی را باز کن یا بساز. ورود در این برگه یک ساعت اعتبار دارد.')+'</p>'+button('verify',t('Generate sign-in code','ساخت کد ورود'))+'</section>'
+ const locked=signin+'<section class="sheet"><h2>'+t('Open your private workspace','ورود به فضای خصوصی مربی')+'</h2><form id="unlockForm">'+field('coachKey',t('Private coach key','کلید خصوصی مربی'),'type="password" dir="ltr" required autocomplete="off"')+submit(t('Unlock workspace','باز کردن فضای مربی'))+'</form></section><section class="sheet"><h2>'+t('First coaching session?','اولین جلسهٔ مربیگری است؟')+'</h2><p>'+t('Create a workspace. Keep the coach key private and give participants only the invitation link.','یک فضای کاری بساز. کلید مربی را پیش خودت نگه دار و فقط پیوند دعوت را برای شرکت‌کنندگان بفرست.')+'</p><div class="actions">'+button('createCoach',t('Create coach workspace','ساخت فضای مربی'))+'</div></section>'
+ const inviteLink=inviteCode?location.origin+location.pathname+'#invite/'+inviteCode:''
+ const unlocked='<section class="sheet"><div class="actions">'+button('lock',t('Lock workspace','قفل کردن فضای مربی'))+button('refresh',t('Refresh list','به‌روزرسانی فهرست'))+'</div>'+(inviteLink?field('invitation',t('Participant invitation · safe to share','دعوت‌نامهٔ شرکت‌کننده · قابل ارسال'),'class="codefield" readonly value="'+esc(inviteLink)+'"'):'')+'</section><section class="sheet"><h2>'+t('Saved coach reports','گزارش‌های ذخیره‌شدهٔ مربی')+'</h2>'+(documents.length?documents.map(d=>'<div class="session-row"><div><strong>'+ref(d)+'</strong><p>'+esc(date(d.createdAt))+'</p></div><div class="actions"><button class="secondary" data-doc="'+esc(d.id)+'">'+t('Open report','باز کردن گزارش')+'</button><button class="link" data-remove-doc="'+esc(d.id)+'">'+t('Delete','پاک کردن')+'</button></div></div>').join(''):t('Reports appear here after a participant sends a completed session using your invitation.','وقتی شرکت‌کننده نتیجهٔ جلسهٔ تکمیل‌شده را با دعوت‌نامهٔ تو بفرستد، گزارش اینجا دیده می‌شود.'))+'</section>'
+ main.innerHTML=wrap(heading(t('Coaching','مربیگری'),t('Coach workspace','فضای مربی'))+'<p class="lede">'+t('Each workspace holds its own coach documents. Keep your private key to reopen it on another device.','هر فضای کاری گزارش‌های مربی خودش را دارد. کلید خصوصی را نگه دار تا از یک دستگاه دیگر هم بتوانی وارد شوی.')+'</p>'+(coachCode?unlocked:locked))
+}
+function render(){
+ chrome()
+ const hash=location.hash.slice(1)||'overview'
+ if(hash!=='coach'){coachCode='';inviteCode='';documents=[]}
+ document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+(hash==='careers'?'reports':hash))a.setAttribute('aria-current','page')})
+ if(hash==='assessment')assessment()
+ else if(hash==='sessions')sessionList()
+ else if(hash==='reports'||hash==='careers')results(hash==='careers')
+ else if(hash==='new'||hash.startsWith('invite/'))main.innerHTML=wrap(nameForm(activeInvite()))
+ else if(hash==='coach')coach()
+ else overview()
+ if(notice){const p=document.createElement('p');p.className='notice';p.role='status';p.textContent=notice;main.prepend(p);notice=''}
+}
+window.addEventListener('hashchange',()=>{dialog.close();render();scrollTo(0,0);main.focus({preventScroll:true})})
+document.querySelector('#language').onclick=()=>{lang=lang==='fa'?'en':'fa';try{localStorage.setItem('trait-atlas:language',lang)}catch{}render()}
+function alertError(err){
+ const text=err instanceof Error?err.message:String(err)
+ modal('<h2>'+t('Action could not be completed','این کار انجام نشد')+'</h2><p>'+esc(lang==='fa'?(errorFa[text]||'ارتباط یا کد واردشده را بررسی کن و دوباره تلاش کن.'):text)+'</p>')
+}
+const errorFa={
+ 'Check your recovery code and try again.':'کلید بازیابی را بررسی کن و دوباره تلاش کن.',
+ 'No saved assessment was found for that recovery code.':'با این کلید هیچ آزمونی پیدا نشد.',
+ 'Too many requests. Please try again in a minute.':'تعداد درخواست‌ها زیاد است. یک دقیقهٔ دیگر دوباره تلاش کن.'
+}
+async function run(btn,fn){
+ if(pending)return
+ pending=true;if(btn)btn.disabled=true
+ try{await fn()}catch(e){alertError(e)}finally{pending=false;if(btn)btn.disabled=false}
+}
+function codeBox(label,code){return field('displayKey',label,'class="codefield" readonly dir="ltr" value="'+esc(code)+'"')}
+function showPersonalKey(){modal('<h2>'+t('Your recovery key','کلید بازیابی تو')+'</h2><p>'+t('Store this key somewhere private.','این کلید را در جای خصوصی نگه دار.')+'</p>'+codeBox(t('Personal recovery key','کلید بازیابی شخصی'),state.receipt))}
+const inviteFrom=v=>v.trim().split('#invite/').at(-1)
+document.addEventListener('change',e=>{
+ if(e.target.matches('#questions input')){
+  state.answers[Number(e.target.name.slice(1))]=Number(e.target.value);saveSession(state);progress()
+ }
 })
+document.addEventListener('submit',async e=>{
+ const form=e.target;if(form.method==='dialog')return
+ e.preventDefault()
+ if(form.id==='sessionForm'){
+  const input=document.querySelector('#sessionName'),name=input.value.trim()
+  if(!name||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name)){input.setCustomValidity(t('Enter a session name.','یک نام برای جلسه بنویس.'));input.reportValidity();input.oninput=()=>input.setCustomValidity('');return}
+  state=openSession(form.dataset.existing)||newSession(name,form.dataset.invite);state.name=name
+  saveSession(state);go(state.complete?'reports':'assessment')
+ }
+ if(form.id==='questions'){
+  if((state.page+1)*pageSize===items.length){score(state.answers);state.complete=true;saveSession(state);go('reports')}
+  else{state.page++;saveSession(state);render();scrollTo(0,0);main.focus()}
+ }
+ if(form.id==='unlockForm'){
+  const code=document.querySelector('#coachKey').value.trim()
+  await run(e.submitter,async()=>{const docs=await listCoachReports(code);if(location.hash!=='#coach')return;documents=docs;coachCode=code;inviteCode=await getCoachInvite(code);render()})
+ }
+ if(form.id==='shareForm'){
+  const s=state, inv=inviteFrom(s.invite||document.querySelector('#inviteInput').value)
+  await run(e.submitter,async()=>{await submitToCoach(inv,{answers:s.answers,name:s.name,id:s.id,lang,consent:true});s.shared=true;s.invite=inv;saveSession(s);render()})
+ }
+ if(form.id==='restoreForm'){
+  const receipt=document.querySelector('#restoreKey').value.trim()
+  await run(e.submitter,async()=>{
+   const record=await loadAssessmentRecord(receipt);score(record.answers)
+   const prior=sessions().find(s=>s.receipt===receipt)
+   const s=prior||newSession(record.name||'')
+   if(!prior&&record.id&&!openSession(record.id))s.id=record.id
+   Object.assign(s,{answers:record.answers,receipt,complete:true,synced:true});state=s;saveSession(s);dialog.close();go('reports')
+  })
+ }
+})
+document.addEventListener('click',async e=>{
+ const btn=e.target.closest('button');if(!btn)return
+ if(btn.dataset.open){state=openSession(btn.dataset.open);if(state){saveSession(state);go(state.complete?'reports':'assessment')}return}
+ if(btn.dataset.doc){
+  const id=btn.dataset.doc,code=coachCode
+  await run(btn,async()=>{
+   const html=await readCoachReport(code,id,lang)
+   if(!coachCode||coachCode!==code)return
+   modal('<h2>'+t('Private coach document','گزارش خصوصی مربی')+'</h2><p>'+t('Use Print to save a PDF on a private device.','برای ذخیرهٔ PDF در یک دستگاه خصوصی، گزینهٔ چاپ را بزن.')+'</p>'+button('printDoc',t('Print / Save PDF','چاپ / ذخیرهٔ PDF'))+'<iframe id="docFrame" sandbox="allow-same-origin allow-modals" referrerpolicy="no-referrer" title="'+t('Coach report','گزارش مربی')+'"></iframe>')
+   document.querySelector('#docFrame').srcdoc=html
+  });return
+ }
+ if(btn.dataset.removeDoc){modal('<h2>'+t('Delete this coach report?','گزارش مربی پاک شود؟')+'</h2><p>'+esc(documents.find(d=>d.id===btn.dataset.removeDoc)?.name)+'</p><button class="primary" data-delete-doc="'+esc(btn.dataset.removeDoc)+'">'+t('Permanently delete','پاک کردن همیشگی')+'</button>');return}
+ if(btn.dataset.deleteDoc){await run(btn,async()=>{await deleteCoachReport(coachCode,btn.dataset.deleteDoc);documents=await listCoachReports(coachCode);dialog.close();render()});return}
+ switch(btn.dataset.action){
+ case 'verify':{
+  const verifier=createReceipt();sessionStorage.setItem('atlas-coach-session',verifier)
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))
+  const challenge=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('')
+  modal(codeBox(t('Public sign-in code','کد ورود عمومی'),challenge)+'<a target="_blank" rel="noreferrer" href="https://github.com/Dutch-panda/trait-atlas/actions/workflows/coach.yml">'+t('Open GitHub workflow','باز کردن گیت‌هاب')+'</a>');break
+ }
+ case 'createCoach':
+  await run(btn,async()=>{
+   const data=await createCoachWorkspace();if(location.hash!=='#coach')return
+   coachCode=data.coachCode;inviteCode=data.inviteCode;documents=[];render()
+   modal('<h2>'+t('Keep your coach key','کلید مربی را نگه دار')+'</h2><p>'+t('Copy this private key now. It opens every report in this workspace. Share the separate participant invitation only.','همین حالا این کلید خصوصی را کپی کن. با آن می‌شود همهٔ گزارش‌های این فضای کاری را باز کرد. برای شرکت‌کننده فقط دعوت‌نامهٔ جداگانه را بفرست.')+'</p>'+codeBox(t('Private coach key','کلید خصوصی مربی'),coachCode))
+  });break
+ case 'refresh':await run(btn,async()=>{const code=coachCode,docs=await listCoachReports(code);if(coachCode===code){documents=docs;render()}});break
+ case 'lock':sessionStorage.removeItem('atlas-coach-session');coachCode='';inviteCode='';documents=[];dialog.close();render();break
+ case 'printDoc':document.querySelector('#docFrame')?.contentWindow.print();break
+ case 'prev':state.page--;saveSession(state);render();scrollTo(0,0);break
+ case 'recover':modal('<h2>'+t('Restore a saved session','بازیابی جلسه')+'</h2><form id="restoreForm">'+field('restoreKey',t('Personal recovery key','کلید بازیابی شخصی'),'class="codefield" required autocomplete="off"')+submit(t('Restore','بازیابی'))+'</form>');break
+ case 'personal':await run(btn,()=>downloadReport(score(state.answers),false,{name:title(state),id:state.id,lang}));break
+ case 'save':{
+  const s=state
+  await run(btn,async()=>{s.receipt||=createReceipt();saveSession(s);await saveAssessment(s.receipt,s.answers,true,{name:title(s),id:s.id});s.synced=true;saveSession(s);render();if(state===s)showPersonalKey()});break
+ }
+ case 'key':showPersonalKey();break
+ case 'remove':modal('<h2>'+t('Delete your personal cloud copy?','نسخهٔ ابری شخصی پاک شود؟')+'</h2><p>'+t('Your local session and any coach document are stored separately.','جلسهٔ مرورگر و گزارش مربی جداگانه ذخیره می‌شوند.')+'</p>'+button('delete',t('Delete cloud copy','پاک کردن نسخهٔ ابری'),'primary'));break
+ case 'delete':await run(btn,async()=>{const s=state;await deleteAssessment(s.receipt);s.receipt=null;s.synced=false;saveSession(s);dialog.close();notice=t('Personal cloud copy deleted.','نسخهٔ ابری شخصی پاک شد.');render()});break
+ case 'guide':modal('<h2>'+t('Field guide','راهنما')+'</h2><p>'+t('The 300 statements measure five broad traits and 30 facets. Reports use averages on a five-point scale. Career groups are starting points for exploring interests and everyday work.','این ۳۰۰ جمله پنج ویژگی کلی و ۳۰ ویژگی جزئی‌تر را می‌سنجند. نمره‌ها میانگین پاسخ‌ها در یک مقیاس پنج‌درجه‌ای هستند. گروه‌های شغلی نقطهٔ شروعی برای بررسی علاقه‌ها و کارهای روزمره‌اند.')+'</p><a href="https://ipip.ori.org/newNEOFacetsKey.htm" target="_blank" rel="noreferrer">'+t('Original IPIP scoring key','روش اصلی امتیازدهی IPIP')+'</a>');break
+ case 'privacy':modal('<h2>'+t('Privacy & storage','حریم خصوصی و ذخیره')+'</h2><p>'+t('Named sessions and drafts stay in this browser. Saving a personal encrypted backup and sending a separate report to an invited coach are independent choices. On a shared device, clear your local sessions when finished.','جلسه‌ها و پاسخ‌های نیمه‌کاره در همین مرورگر می‌مانند. ذخیرهٔ نسخهٔ ابری شخصی و ارسال گزارش جدا برای مربی دو انتخاب مستقل هستند. اگر دستگاه مشترک است، پس از پایان، جلسه‌های این مرورگر را پاک کن.')+'</p>'+button('clear',t('Clear sessions on this device','پاک کردن جلسه‌های این دستگاه')));break
+ case 'clear':modal('<h2>'+t('Clear all local sessions?','همهٔ جلسه‌های این مرورگر پاک شوند؟')+'</h2><p>'+t('Save any recovery keys you need first. Cloud copies and coach reports have separate delete controls.','اول کلیدهای بازیابی لازم را نگه دار. نسخهٔ ابری و گزارش مربی هر کدام گزینهٔ پاک کردن جدا دارند.')+'</p>'+button('clearYes',t('Erase local sessions','پاک کردن جلسه‌های این مرورگر'),'primary'));break
+ case 'clearYes':clearSessions();state=null;dialog.close();go('sessions');break
+ }
+})
+dialog.addEventListener('close',()=>{document.querySelector('#dialogContent').replaceChildren()})
 render()

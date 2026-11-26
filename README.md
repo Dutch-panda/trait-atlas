@@ -2,7 +2,7 @@
 
 [Open the coaching workspace](https://dutch-panda.github.io/trait-atlas/)
 
-A browser-based Big Five assessment for career exploration and coaching. Participants can pause between questions, finish the assessment, explore example roles, and download a personal PDF and a longer coaching guide. Reports and scoring run locally without a model, account, API key, or external PDF service.
+A browser-based Big Five assessment for career exploration and coaching. Participants can pause between questions, finish the assessment, explore example roles, and download a personal PDF. Reports and scoring run locally without a model, account, API key, or external PDF service.
 
 ## Assessment and interpretation
 
@@ -10,7 +10,7 @@ The [full public-domain IPIP inventory](https://ipip.ori.org/newNEOFacetsKey.htm
 
 ## Data
 
-Drafts are stored in the browser. Participants can choose to save a completed assessment to Cloudflare D1. The browser encrypts it with AES-GCM and shows a private recovery key. Recovery and deletion both require this key. Clearing browser data removes the local draft and key. To erase both copies, delete the cloud copy first. Coaches receive the participant's PDF through a sharing channel the participant chooses.
+Drafts are stored in the browser. Participants can choose to save a completed assessment to Cloudflare D1. The browser encrypts it with AES-GCM and shows a private recovery key. Recovery and deletion both require this key. Clearing browser data removes the local draft and key. To erase both copies, delete the cloud copy first. A participant can send a named result through a coach invitation. The Worker stores separate encrypted English and Persian coaching documents. Opening them requires a private workspace key and a recent GitHub workflow approval from the designated account whose public email matches the Worker secret COACH_EMAIL. Participants can keep multiple named sessions. The Persian inventory is a project translation without independent psychometric validation.
 
 ## Development and deployment
 
