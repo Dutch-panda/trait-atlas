@@ -3,17 +3,22 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import worker from './index.mjs';
-import { createCoachWorkspace, submitToCoach, listCoachReports, readCoachReport, deleteCoachReport, deleteCoachWorkspace, getCoachInvite } from '../site/coach-cloud.mjs';
+import { createCoachWorkspace, submitToCoach, listCoachReports, readCoachReport, deleteCoachReport, deleteCoachWorkspace, getCoachInvite, submitCompletedForm, readAdminForm } from '../site/coach-cloud.mjs';
 
 test('reports are generated at submission, encrypted in D1, and readable only by their own coach', async t => {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('./migrations/0002_coach.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('./migrations/0003_recoverable_invitations.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('./migrations/0005_submitted_forms.sql', import.meta.url), 'utf8'));
   t.after(() => db.close());
   const env = {
     COACH_DOCUMENT_KEY: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'),
     REQUEST_LIMIT: { limit: async () => ({ success: true }) },
-    DB: { prepare: sql => ({ bind: (...args) => ({
+    DB: { batch: async writes => {
+      db.exec('BEGIN');
+      try { for(const write of writes) write.run(); db.exec('COMMIT'); }
+      catch(error) { db.exec('ROLLBACK'); throw error; }
+    }, prepare: sql => ({ bind: (...args) => ({
       run: () => db.prepare(sql).run(...args),
       first: () => db.prepare(sql).get(...args),
       all: () => ({ results: db.prepare(sql).all(...args) })
@@ -67,10 +72,35 @@ test('reports are generated at submission, encrypted in D1, and readable only by
   // A pre-migration random invitation survives recovery on a new device.
   const oldCode = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
   const oldHash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(oldCode))).toString('base64');
-  db.prepare('UPDATE coach_workspaces SET invitation_hash = ?').run(oldHash);
+  db.prepare("UPDATE coach_workspaces SET invitation_hash = ? WHERE coach_hash <> 'main-admin'").run(oldHash);
   const restored = await getCoachInvite(other.coachCode);
   await submitToCoach(oldCode, submission);
   await submitToCoach(restored, { ...submission, id: crypto.randomUUID() });
   assert.equal((await listCoachReports(other.coachCode)).length, 2);
+  assert.deepEqual(await listCoachReports(null), []);
+  const directSubmission = {...submission, id:crypto.randomUUID()};
+  const invitedSubmission = {...submission, id:crypto.randomUUID()};
+  await assert.rejects(submitCompletedForm(null, {...directSubmission,consent:false}));
+  const savedSession=globalThis.sessionStorage;
+  globalThis.sessionStorage={getItem:()=>null};
+  await submitCompletedForm(null, directSubmission);
+  await submitCompletedForm(null, directSubmission);
+  await submitCompletedForm(restored, invitedSubmission);
+  await assert.rejects(listCoachReports(null));
+  await assert.rejects(readAdminForm(directSubmission.id));
+  await assert.rejects(readCoachReport(null,directSubmission.id));
+  globalThis.sessionStorage=savedSession;
+  assert.equal((await listCoachReports(null)).length,2);
+  assert.deepEqual((await readAdminForm(directSubmission.id)).answers,answers);
+  assert.equal((await readAdminForm(invitedSubmission.id)).invitedCoach,true);
+  assert.ok((await readCoachReport(null,directSubmission.id,'fa')).includes(directSubmission.id));
+  assert.ok((await readCoachReport(other.coachCode,invitedSubmission.id)).includes(invitedSubmission.id));
+  await assert.rejects(readAdminForm(submission.id));
+  await assert.rejects(readCoachReport(other.coachCode,directSubmission.id));
+  const stored=db.prepare("SELECT * FROM coach_documents WHERE workspace='main-admin'").all();
+  assert.equal(stored.length,2);
+  for(const text of [directSubmission.id,name,JSON.stringify(answers)]) assert.ok(!JSON.stringify(stored).includes(text));
+  await deleteCoachReport(null,directSubmission.id);
+  await assert.rejects(readAdminForm(directSubmission.id));
   await deleteCoachWorkspace(other.coachCode);
 });

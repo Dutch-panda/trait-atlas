@@ -2,7 +2,7 @@
 
 [Open the coaching workspace](https://dutch-panda.github.io/trait-atlas/)
 
-A browser-based Big Five assessment for career exploration and coaching. Participants can pause between questions, finish the assessment, explore example roles, and download a personal PDF. Reports and scoring run locally without a model, account, API key, or external PDF service.
+A browser-based Big Five assessment for career exploration and coaching. Participants can pause between questions, finish the assessment, explore example roles, and download a personal PDF. Participant reports and scoring run locally without a model, account, API key, or external PDF service.
 
 ## Assessment and interpretation
 
@@ -10,7 +10,11 @@ The [full public-domain IPIP inventory](https://ipip.ori.org/newNEOFacetsKey.htm
 
 ## Data
 
-Drafts are stored in the browser. Participants can choose to save a completed assessment to Cloudflare D1. The browser encrypts it with AES-GCM and shows a private recovery key. Recovery and deletion both require this key. Clearing browser data removes the local draft and key. To erase both copies, delete the cloud copy first. A participant can send a named result through a coach invitation. The Worker stores separate encrypted English and Persian coaching documents. Opening them requires a private workspace key and a recent GitHub workflow approval from the designated GitHub account linked to the coach email. Participants can keep multiple named sessions. The Persian inventory is a project translation without independent psychometric validation.
+Participants can keep multiple named drafts in their browser. On completion, they choose whether to submit their named form and all 300 original answers for administrator review or keep their results on the device. Submitted forms and reports are encrypted in Cloudflare D1. Invited coaches receive a separate coaching report. A personal encrypted backup uses its own recovery key.
+
+The main coach opens **Coach → Verify coach identity → Administrator inbox** to review submitted forms and results. The private workspace key still applies to an invited coach’s workspace. Older private backups and previously shared report-only records retain their original access.
+
+The Persian questionnaire is a project translation without independent psychometric validation. The interface and new Persian reports use the self-hosted Vazirmatn font. Its Open Font License is in `site/fonts/OFL.txt`.
 
 ## Development and deployment
 

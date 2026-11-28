@@ -2,14 +2,14 @@ import {items,score} from './assessment.mjs'
 import {itemsFa} from './items-fa.mjs'
 import {reportModel,downloadReport} from './reports.mjs'
 import {createReceipt,saveAssessment,deleteAssessment,loadAssessmentRecord} from './cloud.mjs'
-import {createCoachWorkspace,getCoachInvite,submitToCoach,listCoachReports,readCoachReport,deleteCoachReport} from './coach-cloud.mjs'
+import {submitCompletedForm,readAdminForm,createCoachWorkspace,getCoachInvite,submitToCoach,listCoachReports,readCoachReport,deleteCoachReport} from './coach-cloud.mjs'
 import {newSession,initialSession,openSession,sessions,saveSession,clearSessions,storageOK} from './sessions.mjs'
 import {drawTerrain} from './terrain.mjs'
 
 const main=document.querySelector('main'), dialog=document.querySelector('dialog'), pageSize=10
 let lang='en'
 try{if(localStorage.getItem('trait-atlas:language')==='fa')lang='fa'}catch{}
-let state=initialSession(),coachCode='',inviteCode='',documents=[],pending=false,notice=''
+let state=initialSession(),adminInbox=false,coachCode='',inviteCode='',documents=[],pending=false,notice=''
 const t=(en,fa)=>lang==='fa'?fa:en
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const number=n=>Number(n).toLocaleString(lang==='fa'?'fa-IR':'en-US',{maximumFractionDigits:2})
@@ -73,6 +73,16 @@ function progress(){
  document.querySelector('.meter b').style.width=answered(state)/3+'%'
  document.querySelector('#device').textContent=storageOK?t('Saved in this browser.','در این مرورگر ذخیره شد.'):t('Browser storage is unavailable. Keep this tab open.','ذخیره در مرورگر ممکن نیست. این صفحه را باز نگه دار.')
 }
+function careerCard(cluster, expanded){
+ const examples=cluster.roles.map(role=>`
+  <article class="role-example">
+    <h4>${esc(role.name)}</h4>
+    <p>${esc(role.task)}</p><p>${esc(role.reason)}</p>
+    <a href="${esc(role.link)}" target="_blank" rel="noreferrer">${t('Explore this occupation on O*NET','آشنایی بیشتر با این شغل در O*NET')} ↗</a>
+  </article>`).join('')
+ return `<details class="career-card" ${expanded?'open':''}><summary>${esc(cluster.name)}</summary>
+ <p>${esc(cluster.reason)}</p>${examples}<p><strong>${t('Try it','امتحان کن')}</strong> · ${esc(cluster.experiment)}</p></details>`
+}
 function results(careers){
  if(!state?.complete){
   main.innerHTML=wrap(heading(t('Workspace','میز کار'),t('My results','نتیجه‌های من'))+'<section class="sheet"><p>'+t('Complete a session to see its results, or open a previous session.','برای دیدن نتیجه، آزمون را کامل کن یا یک جلسهٔ قبلی را باز کن.')+'</p><div class="actions">'+link('assessment',t('Open assessment','ورود به آزمون'),'primary')+link('sessions',t('My sessions','جلسه‌های من'))+'</div></section>');return
@@ -81,19 +91,27 @@ function results(careers){
  const m=reportModel(score(state.answers),lang)
  const share=state.shared?t('A separate document was saved in your coach’s workspace.','یک گزارش جدا در فضای خصوصی مربی ذخیره شد.'):
  '<form id="shareForm"><p>'+t('Send your answers and session label to the coaching service to create a separate report for the coach who gave you the invitation. Sharing is optional.','اگر بخواهی، پاسخ‌ها و نام جلسه به سامانه فرستاده می‌شوند تا گزارشی جدا برای مربی‌ای که دعوت‌نامه را به تو داده ساخته شود.')+'</p>'+(!state.invite?field('inviteInput',t('Coach invitation link or code','پیوند یا کد دعوت مربی'),'dir="ltr" required autocomplete="off"'):'')+'<label class="check"><input required type="checkbox">'+t('I agree to share this named assessment with my coach.','موافقم نتیجهٔ این جلسه با نام آن برای مربی من فرستاده شود.')+'</label>'+submit(t('Send to my coach','فرستادن برای مربی'))+'</form>'
- main.innerHTML=wrap(heading(t('Completed assessment','آزمون تکمیل‌شده'),careers?t('Career directions','مسیرهای شغلی'):t('My results','نتیجه‌های من'))+'<p class="session-title">'+ref(state)+' · '+esc(date(state.createdAt))+'</p>'+(careers?'':'<section class="sheet"><h2>'+t('Personality profile','ویژگی‌های شخصیت')+'</h2><p>'+t('Scores are averages on a scale from 1 to 5.','نمره‌ها میانگین پاسخ‌ها هستند و از ۱ تا ۵ تغییر می‌کنند.')+'</p>'+m.traits.map(v=>'<details><summary>'+esc(v.name)+' · '+number(v.value)+' / '+number(5)+'</summary><p>'+esc(v.summary)+' '+esc(v.detail)+'</p></details>').join('')+'</section>')+'<section class="sheet"><h2>'+t('Career clusters to explore','گروه‌های شغلی پیشنهادی')+'</h2><p>'+t('Consider your skills, interests, and opportunities alongside these suggestions.','هنگام بررسی این پیشنهادها، به مهارت‌ها، علاقه‌ها و فرصت‌هایت هم توجه کن.')+'</p>'+m.clusters.map(c=>'<details '+(careers?'open':'')+'><summary>'+esc(c.name)+'</summary><p>'+esc(c.jobs.join(' · '))+'</p><p>'+esc(c.reason)+'</p><p>'+esc(c.experiment)+'</p></details>').join('')+'</section><section class="sheet"><h2>'+t('Personal report','گزارش شخصی')+'</h2>'+button('personal',t('Download personal PDF','دریافت گزارش شخصی PDF'),'primary')+'</section><section class="sheet"><h2>'+t('Share with my coach','فرستادن برای مربی')+'</h2>'+share+'</section><section class="sheet"><h2>'+t('My private cloud copy','نسخهٔ ابری شخصی من')+'</h2><p>'+t('Store an encrypted backup. Anyone with your recovery key can restore or delete your personal copy.','می‌توانی یک نسخهٔ رمزگذاری‌شده ذخیره کنی. هر کس کلید بازیابی تو را داشته باشد می‌تواند نسخهٔ شخصی را بازیابی یا پاک کند.')+'</p><div class="actions">'+(state.synced?button('key',t('Show recovery key','نمایش کلید بازیابی'))+button('remove',t('Delete my cloud copy','پاک کردن نسخهٔ ابری من')):button('save',t('Save my cloud copy','ذخیرهٔ نسخهٔ ابری من')))+'</div></section>')
+ main.innerHTML=wrap(heading(t('Completed assessment','آزمون تکمیل‌شده'),careers?t('Career directions','مسیرهای شغلی'):t('My results','نتیجه‌های من'))+'<p class="session-title">'+ref(state)+' · '+esc(date(state.createdAt))+'</p>'+submittedStatus(state)+(careers?'':'<section class="sheet"><h2>'+t('Personality profile','ویژگی‌های شخصیت')+'</h2><p>'+t('Scores are averages on a scale from 1 to 5.','نمره‌ها میانگین پاسخ‌ها هستند و از ۱ تا ۵ تغییر می‌کنند.')+'</p>'+m.traits.map(v=>'<details><summary>'+esc(v.name)+' · '+number(v.value)+' / '+number(5)+'</summary><p>'+esc(v.summary)+' '+esc(v.detail)+'</p></details>').join('')+'</section>')+'<section class="sheet"><h2>'+t('Career clusters to explore','گروه‌های شغلی پیشنهادی')+'</h2><p>'+t('Consider your skills, interests, and opportunities alongside these suggestions.','هنگام بررسی این پیشنهادها، به مهارت‌ها، علاقه‌ها و فرصت‌هایت هم توجه کن.')+'</p>'+m.clusters.map((cluster,index)=>careerCard(cluster,careers||index===0)).join('')+'</section><section class="sheet"><h2>'+t('Personal report','گزارش شخصی')+'</h2>'+button('personal',t('Download personal PDF','دریافت گزارش شخصی PDF'),'primary')+'</section><section class="sheet"><h2>'+t('Share with my coach','فرستادن برای مربی')+'</h2>'+share+'</section><section class="sheet"><h2>'+t('My private cloud copy','نسخهٔ ابری شخصی من')+'</h2><p>'+t('Store an encrypted backup. Anyone with your recovery key can restore or delete your personal copy.','می‌توانی یک نسخهٔ رمزگذاری‌شده ذخیره کنی. هر کس کلید بازیابی تو را داشته باشد می‌تواند نسخهٔ شخصی را بازیابی یا پاک کند.')+'</p><div class="actions">'+(state.synced?button('key',t('Show recovery key','نمایش کلید بازیابی'))+button('remove',t('Delete my cloud copy','پاک کردن نسخهٔ ابری من')):button('save',t('Save my cloud copy','ذخیرهٔ نسخهٔ ابری من')))+'</div></section>')
+}
+function completionChoice(s){
+ const details=t('The site administrator can review your session name, reference, all 300 answers and coach report in a private database.','مدیر سایت می‌تواند نام و شناسهٔ جلسه، هر ۳۰۰ پاسخ و گزارش مربی را در پایگاه دادهٔ خصوصی بررسی کند.')
+ const invited=s.invite?t(' The coach who invited you will also receive a separate report.',' مربی دعوت‌کننده هم نسخه‌ای جداگانه از گزارش دریافت می‌کند.'):''
+ return '<h2>'+t('Save your completed form','ذخیرهٔ فرم تکمیل‌شده')+'</h2><p>'+details+invited+'</p><div class="actions">'+button('submitForm',t('Save for administrator review','ذخیره برای بررسی مدیر'),'primary')+button('personalOnly',t('Keep my results on this device','نگهداری نتیجه فقط روی این دستگاه'))+'</div>'
+}
+function submittedStatus(s){
+ return '<section class="sheet">'+(s.adminSubmitted?'<h2>'+t('Form submitted','فرم ارسال شد')+'</h2><p>'+t('Your completed form is saved for administrator review.','فرم تکمیل‌شده برای بررسی مدیر ذخیره شد.')+'</p>':s.adminDeclined?'<h2>'+t('Personal results','نتیجهٔ شخصی')+'</h2><p>'+t('You kept this form on your device.','این فرم را روی دستگاه خودت نگه داشتی.')+'</p>'+button('reviewChoice',t('Submit for review','ارسال برای بررسی')):completionChoice(s))+'</section>'
 }
 function coach(){
  const signin='<section class="sheet"><h2>'+t('Verify coach identity','تأیید هویت مربی')+'</h2><p>'+t('Generate a sign-in code, open GitHub, and choose Run workflow on main. Paste the code and run it. After it succeeds, return here to open or create your workspace. Approval lasts one hour in this tab.','یک کد ورود بساز و گیت‌هاب را باز کن. در شاخهٔ main گزینهٔ Run workflow را بزن، کد را وارد کن و اجرا کن. پس از موفقیت، به این صفحه برگرد و فضای مربی را باز کن یا بساز. ورود در این برگه یک ساعت اعتبار دارد.')+'</p>'+button('verify',t('Generate sign-in code','ساخت کد ورود'))+'</section>'
- const locked=signin+'<section class="sheet"><h2>'+t('Open your private workspace','ورود به فضای خصوصی مربی')+'</h2><form id="unlockForm">'+field('coachKey',t('Private coach key','کلید خصوصی مربی'),'type="password" dir="ltr" required autocomplete="off"')+submit(t('Unlock workspace','باز کردن فضای مربی'))+'</form></section><section class="sheet"><h2>'+t('First coaching session?','اولین جلسهٔ مربیگری است؟')+'</h2><p>'+t('Create a workspace. Keep the coach key private and give participants only the invitation link.','یک فضای کاری بساز. کلید مربی را پیش خودت نگه دار و فقط پیوند دعوت را برای شرکت‌کنندگان بفرست.')+'</p><div class="actions">'+button('createCoach',t('Create coach workspace','ساخت فضای مربی'))+'</div></section>'
+ const locked=signin+'<section class="sheet"><h2>'+t('Administrator inbox','صندوق مدیر')+'</h2><p>'+t('Review completed forms submitted for administrator review, including sessions without an invitation. Verify your coach identity above, then open the inbox.','فرم‌های ارسال‌شده برای بررسی مدیر، از جمله جلسه‌های بدون دعوت‌نامه، در این بخش قرار دارند. ابتدا هویت خود را در بالا تأیید کن.')+'</p>'+button('openAdmin',t('Open administrator inbox','ورود به صندوق مدیر'),'primary')+'</section>'+'<section class="sheet"><h2>'+t('Open your private workspace','ورود به فضای خصوصی مربی')+'</h2><form id="unlockForm">'+field('coachKey',t('Private coach key','کلید خصوصی مربی'),'type="password" dir="ltr" required autocomplete="off"')+submit(t('Unlock workspace','باز کردن فضای مربی'))+'</form></section><section class="sheet"><h2>'+t('First coaching session?','اولین جلسهٔ مربیگری است؟')+'</h2><p>'+t('Create a workspace. Keep the coach key private and give participants only the invitation link.','یک فضای کاری بساز. کلید مربی را پیش خودت نگه دار و فقط پیوند دعوت را برای شرکت‌کنندگان بفرست.')+'</p><div class="actions">'+button('createCoach',t('Create coach workspace','ساخت فضای مربی'))+'</div></section>'
  const inviteLink=inviteCode?location.origin+location.pathname+'#invite/'+inviteCode:''
- const unlocked='<section class="sheet"><div class="actions">'+button('lock',t('Lock workspace','قفل کردن فضای مربی'))+button('refresh',t('Refresh list','به‌روزرسانی فهرست'))+'</div>'+(inviteLink?field('invitation',t('Participant invitation · safe to share','دعوت‌نامهٔ شرکت‌کننده · قابل ارسال'),'class="codefield" readonly value="'+esc(inviteLink)+'"'):'')+'</section><section class="sheet"><h2>'+t('Saved coach reports','گزارش‌های ذخیره‌شدهٔ مربی')+'</h2>'+(documents.length?documents.map(d=>'<div class="session-row"><div><strong>'+ref(d)+'</strong><p>'+esc(date(d.createdAt))+'</p></div><div class="actions"><button class="secondary" data-doc="'+esc(d.id)+'">'+t('Open report','باز کردن گزارش')+'</button><button class="link" data-remove-doc="'+esc(d.id)+'">'+t('Delete','پاک کردن')+'</button></div></div>').join(''):t('Reports appear here after a participant sends a completed session using your invitation.','وقتی شرکت‌کننده نتیجهٔ جلسهٔ تکمیل‌شده را با دعوت‌نامهٔ تو بفرستد، گزارش اینجا دیده می‌شود.'))+'</section>'
- main.innerHTML=wrap(heading(t('Coaching','مربیگری'),t('Coach workspace','فضای مربی'))+'<p class="lede">'+t('Each workspace holds its own coach documents. Keep your private key to reopen it on another device.','هر فضای کاری گزارش‌های مربی خودش را دارد. کلید خصوصی را نگه دار تا از یک دستگاه دیگر هم بتوانی وارد شوی.')+'</p>'+(coachCode?unlocked:locked))
+ const unlocked='<section class="sheet"><div class="actions">'+button('lock',t('Lock workspace','قفل کردن فضای مربی'))+button('refresh',t('Refresh list','به‌روزرسانی فهرست'))+'</div>'+(inviteLink?field('invitation',t('Participant invitation · safe to share','دعوت‌نامهٔ شرکت‌کننده · قابل ارسال'),'class="codefield" readonly value="'+esc(inviteLink)+'"'):'')+'</section><section class="sheet"><h2>'+(adminInbox?t('Submitted forms','فرم‌های ارسال‌شده'):t('Saved coach reports','گزارش‌های ذخیره‌شدهٔ مربی'))+'</h2>'+(documents.length?documents.map(d=>'<div class="session-row"><div><strong>'+ref(d)+'</strong><p>'+esc(date(d.createdAt))+'</p></div><div class="actions">'+(adminInbox?'<button class="secondary" data-form="'+esc(d.id)+'">'+t('View answers','دیدن پاسخ‌ها')+'</button>':'')+'<button class="secondary" data-doc="'+esc(d.id)+'">'+t('Open report','باز کردن گزارش')+'</button><button class="link" data-remove-doc="'+esc(d.id)+'">'+t('Delete','پاک کردن')+'</button></div></div>').join(''):adminInbox?t('No forms have been submitted yet.','هنوز فرمی ارسال نشده است.'):t('Reports appear here after a participant sends a completed session using your invitation.','وقتی شرکت‌کننده نتیجهٔ جلسهٔ تکمیل‌شده را با دعوت‌نامهٔ تو بفرستد، گزارش اینجا دیده می‌شود.'))+'</section>'
+ main.innerHTML=wrap(heading(t('Coaching','مربیگری'),t('Coach workspace','فضای مربی'))+'<p class="lede">'+(adminInbox?t('Open a submitted form to see the original answers or read its coaching report.','فرم ارسالی را باز کن تا پاسخ‌های اصلی یا گزارش مربی را ببینی.'):t('Approved administrators can open submitted forms. Invited coach workspaces also require a private workspace key.','مدیران تأییدشده می‌توانند فرم‌های ارسالی را ببینند. فضای خصوصی مربی دعوت‌کننده به کلید جداگانه نیاز دارد.'))+'</p>'+(coachCode||adminInbox?unlocked:locked))
 }
 function render(){
  chrome()
  const hash=location.hash.slice(1)||'overview'
- if(hash!=='coach'){coachCode='';inviteCode='';documents=[]}
+ if(hash!=='coach'){adminInbox=false;coachCode='';inviteCode='';documents=[]}
  document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+(hash==='careers'?'reports':hash))a.setAttribute('aria-current','page')})
  if(hash==='assessment')assessment()
  else if(hash==='sessions')sessionList()
@@ -137,7 +155,7 @@ document.addEventListener('submit',async e=>{
   saveSession(state);go(state.complete?'reports':'assessment')
  }
  if(form.id==='questions'){
-  if((state.page+1)*pageSize===items.length){score(state.answers);state.complete=true;saveSession(state);go('reports')}
+  if((state.page+1)*pageSize===items.length){score(state.answers);state.complete=true;saveSession(state);modal(completionChoice(state))}
   else{state.page++;saveSession(state);render();scrollTo(0,0);main.focus()}
  }
  if(form.id==='unlockForm'){
@@ -162,18 +180,40 @@ document.addEventListener('submit',async e=>{
 document.addEventListener('click',async e=>{
  const btn=e.target.closest('button');if(!btn)return
  if(btn.dataset.open){state=openSession(btn.dataset.open);if(state){saveSession(state);go(state.complete?'reports':'assessment')}return}
+ if(btn.dataset.form && adminInbox){
+  await run(btn,async()=>{
+   const record=await readAdminForm(btn.dataset.form)
+   if(!adminInbox)return
+   modal('<h2>'+t('Completed form','فرم تکمیل‌شده')+'</h2><p>'+ref(record)+'</p><ol>'+items.map((item,i)=>'<li>'+esc(lang==='fa'?itemsFa[i]:item.text)+' <strong>'+number(record.answers[i])+' · '+esc(options()[record.answers[i]-1])+'</strong></li>').join('')+'</ol>')
+  });return
+ }
  if(btn.dataset.doc){
-  const id=btn.dataset.doc,code=coachCode
+  const id=btn.dataset.doc,code=adminInbox?null:coachCode
   await run(btn,async()=>{
    const html=await readCoachReport(code,id,lang)
-   if(!coachCode||coachCode!==code)return
+   if((adminInbox?null:coachCode)!==code)return
    modal('<h2>'+t('Private coach document','گزارش خصوصی مربی')+'</h2><p>'+t('Use Print to save a PDF on a private device.','برای ذخیرهٔ PDF در یک دستگاه خصوصی، گزینهٔ چاپ را بزن.')+'</p>'+button('printDoc',t('Print / Save PDF','چاپ / ذخیرهٔ PDF'))+'<iframe id="docFrame" sandbox="allow-same-origin allow-modals" referrerpolicy="no-referrer" title="'+t('Coach report','گزارش مربی')+'"></iframe>')
    document.querySelector('#docFrame').srcdoc=html
   });return
  }
- if(btn.dataset.removeDoc){modal('<h2>'+t('Delete this coach report?','گزارش مربی پاک شود؟')+'</h2><p>'+esc(documents.find(d=>d.id===btn.dataset.removeDoc)?.name)+'</p><button class="primary" data-delete-doc="'+esc(btn.dataset.removeDoc)+'">'+t('Permanently delete','پاک کردن همیشگی')+'</button>');return}
- if(btn.dataset.deleteDoc){await run(btn,async()=>{await deleteCoachReport(coachCode,btn.dataset.deleteDoc);documents=await listCoachReports(coachCode);dialog.close();render()});return}
+ if(btn.dataset.removeDoc){modal('<h2>'+(adminInbox?t('Delete this completed form and its reports?','فرم تکمیل‌شده و گزارش‌های آن پاک شوند؟'):t('Delete this coach report?','گزارش مربی پاک شود؟'))+'</h2><p>'+esc(documents.find(d=>d.id===btn.dataset.removeDoc)?.name)+'</p><button class="primary" data-delete-doc="'+esc(btn.dataset.removeDoc)+'">'+t('Permanently delete','پاک کردن همیشگی')+'</button>');return}
+ if(btn.dataset.deleteDoc){await run(btn,async()=>{await deleteCoachReport(adminInbox?null:coachCode,btn.dataset.deleteDoc);documents=await listCoachReports(adminInbox?null:coachCode);dialog.close();render()});return}
  switch(btn.dataset.action){
+ case 'submitForm':{
+  const s=state
+  await run(btn,async()=>{
+   await submitCompletedForm(s.invite,{answers:s.answers,name:title(s),id:s.id,consent:true})
+   s.adminSubmitted=true;if(s.invite)s.shared=true
+   saveSession(s);dialog.close();go('reports')
+  });break
+ }
+ case 'reviewChoice':modal(completionChoice(state));break
+ case 'personalOnly':state.adminDeclined=true;saveSession(state);dialog.close();notice=t('Your results are saved on this device.','نتیجه روی همین دستگاه ذخیره شد.');go('reports');break
+ case 'openAdmin':await run(btn,async()=>{
+  const docs=await listCoachReports(null)
+  if(location.hash!=='#coach')return
+  adminInbox=true;coachCode='';inviteCode='';documents=docs;render()
+ });break
  case 'verify':{
   const verifier=createReceipt();sessionStorage.setItem('atlas-coach-session',verifier)
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))
@@ -186,8 +226,8 @@ document.addEventListener('click',async e=>{
    coachCode=data.coachCode;inviteCode=data.inviteCode;documents=[];render()
    modal('<h2>'+t('Keep your coach key','کلید مربی را نگه دار')+'</h2><p>'+t('Copy this private key now. It opens every report in this workspace. Share the separate participant invitation only.','همین حالا این کلید خصوصی را کپی کن. با آن می‌شود همهٔ گزارش‌های این فضای کاری را باز کرد. برای شرکت‌کننده فقط دعوت‌نامهٔ جداگانه را بفرست.')+'</p>'+codeBox(t('Private coach key','کلید خصوصی مربی'),coachCode))
   });break
- case 'refresh':await run(btn,async()=>{const code=coachCode,docs=await listCoachReports(code);if(coachCode===code){documents=docs;render()}});break
- case 'lock':sessionStorage.removeItem('atlas-coach-session');coachCode='';inviteCode='';documents=[];dialog.close();render();break
+ case 'refresh':await run(btn,async()=>{const code=adminInbox?null:coachCode,docs=await listCoachReports(code);if((adminInbox?null:coachCode)===code){documents=docs;render()}});break
+ case 'lock':adminInbox=false;sessionStorage.removeItem('atlas-coach-session');coachCode='';inviteCode='';documents=[];dialog.close();render();break
  case 'printDoc':document.querySelector('#docFrame')?.contentWindow.print();break
  case 'prev':state.page--;saveSession(state);render();scrollTo(0,0);break
  case 'recover':modal('<h2>'+t('Restore a saved session','بازیابی جلسه')+'</h2><form id="restoreForm">'+field('restoreKey',t('Personal recovery key','کلید بازیابی شخصی'),'class="codefield" required autocomplete="off"')+submit(t('Restore','بازیابی'))+'</form>');break
@@ -200,7 +240,7 @@ document.addEventListener('click',async e=>{
  case 'remove':modal('<h2>'+t('Delete your personal cloud copy?','نسخهٔ ابری شخصی پاک شود؟')+'</h2><p>'+t('Your local session and any coach document are stored separately.','جلسهٔ مرورگر و گزارش مربی جداگانه ذخیره می‌شوند.')+'</p>'+button('delete',t('Delete cloud copy','پاک کردن نسخهٔ ابری'),'primary'));break
  case 'delete':await run(btn,async()=>{const s=state;await deleteAssessment(s.receipt);s.receipt=null;s.synced=false;saveSession(s);dialog.close();notice=t('Personal cloud copy deleted.','نسخهٔ ابری شخصی پاک شد.');render()});break
  case 'guide':modal('<h2>'+t('Field guide','راهنما')+'</h2><p>'+t('The 300 statements measure five broad traits and 30 facets. Reports use averages on a five-point scale. Career groups are starting points for exploring interests and everyday work.','این ۳۰۰ جمله پنج ویژگی کلی و ۳۰ ویژگی جزئی‌تر را می‌سنجند. نمره‌ها میانگین پاسخ‌ها در یک مقیاس پنج‌درجه‌ای هستند. گروه‌های شغلی نقطهٔ شروعی برای بررسی علاقه‌ها و کارهای روزمره‌اند.')+'</p><a href="https://ipip.ori.org/newNEOFacetsKey.htm" target="_blank" rel="noreferrer">'+t('Original IPIP scoring key','روش اصلی امتیازدهی IPIP')+'</a>');break
- case 'privacy':modal('<h2>'+t('Privacy & storage','حریم خصوصی و ذخیره')+'</h2><p>'+t('Named sessions and drafts stay in this browser. Saving a personal encrypted backup and sending a separate report to an invited coach are independent choices. On a shared device, clear your local sessions when finished.','جلسه‌ها و پاسخ‌های نیمه‌کاره در همین مرورگر می‌مانند. ذخیرهٔ نسخهٔ ابری شخصی و ارسال گزارش جدا برای مربی دو انتخاب مستقل هستند. اگر دستگاه مشترک است، پس از پایان، جلسه‌های این مرورگر را پاک کن.')+'</p>'+button('clear',t('Clear sessions on this device','پاک کردن جلسه‌های این دستگاه')));break
+ case 'privacy':modal('<h2>'+t('Privacy & storage','حریم خصوصی و ذخیره')+'</h2><p>'+t('Drafts stay in this browser. At completion you can save your named form and all answers for the administrator, or keep personal results on your device. An invited coach also gets a report if you submit. A personal encrypted backup is a separate choice. On a shared device, clear your local sessions when finished.','پیش‌نویس‌ها در این مرورگر می‌مانند. در پایان می‌توانی فرم و همهٔ پاسخ‌ها را برای بررسی مدیر ذخیره کنی یا نتیجه را روی دستگاه نگه داری. در صورت ارسال، مربی دعوت‌کننده هم یک گزارش می‌گیرد. نسخهٔ پشتیبان ابری شخصی انتخاب جداگانه‌ای است. اگر دستگاه مشترک است، پس از پایان، جلسه‌های این مرورگر را پاک کن.')+'</p>'+button('clear',t('Clear sessions on this device','پاک کردن جلسه‌های این دستگاه')));break
  case 'clear':modal('<h2>'+t('Clear all local sessions?','همهٔ جلسه‌های این مرورگر پاک شوند؟')+'</h2><p>'+t('Save any recovery keys you need first. Cloud copies and coach reports have separate delete controls.','اول کلیدهای بازیابی لازم را نگه دار. نسخهٔ ابری و گزارش مربی هر کدام گزینهٔ پاک کردن جدا دارند.')+'</p>'+button('clearYes',t('Erase local sessions','پاک کردن جلسه‌های این مرورگر'),'primary'));break
  case 'clearYes':clearSessions();state=null;dialog.close();go('sessions');break
  }

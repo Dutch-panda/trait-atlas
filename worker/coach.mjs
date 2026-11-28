@@ -57,13 +57,19 @@ export async function handleCoach(request, env, path, token, headers, reply) {
     return json({ coachCode, inviteCode }, 201);
   }
 
-  if (!token) return reply(401);
-  const tokenHash = await hash(token);
-  if (path === '/v1/coach/submit' && request.method === 'POST') {
-    const workspace = await env.DB.prepare('SELECT coach_hash FROM coach_workspaces WHERE invitation_hash = ? OR recovered_invitation_hash = ?').bind(tokenHash, tokenHash).first();
-    if (!workspace) return reply(403);
+  const main = path.startsWith('/v1/coach/main/');
+  const route = main ? path.replace('/main/', '/') : path;
+  const tokenHash = token ? await hash(token) : null;
+  if (route === '/v1/coach/submit' && request.method === 'POST') {
+    const workspaces = main ? ['main-admin'] : [];
+    if (tokenHash) {
+      const invited = await env.DB.prepare('SELECT coach_hash FROM coach_workspaces WHERE invitation_hash = ? OR recovered_invitation_hash = ?').bind(tokenHash, tokenHash).first();
+      if (!invited) return reply(403);
+      workspaces.push(invited.coach_hash);
+    }
+    if (!workspaces.length) return reply(401);
     const body = await readJson(request);
-    if (body?.consent !== true || typeof body.id !== 'string' || !referencePattern.test(body.id) || typeof body.name !== 'string') return reply(400);
+    if (body?.consent !== true || (main && body.consentVersion !== 2) || typeof body.id !== 'string' || !referencePattern.test(body.id) || typeof body.name !== 'string') return reply(400);
     const name = body.name.trim();
     if (!name || name.length > 120 || /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(name)) return reply(400);
     let scores;
@@ -71,19 +77,28 @@ export async function handleCoach(request, env, path, token, headers, reply) {
 
     const id = body.id.toLowerCase();
     const reference = await hash(id);
-    const context = workspace.coach_hash + ':' + reference + ':';
     const key = await storageKey(env);
     const createdAt = new Date().toISOString();
-    const [metadata, english, persian] = await Promise.all([
-      seal(key, context + 'metadata', JSON.stringify({ name, id })),
-      seal(key, context + 'en', await createCoachReportHtml(scores, { name, id, lang: 'en' })),
-      seal(key, context + 'fa', await createCoachReportHtml(scores, { name, id, lang: 'fa' }))
-    ]);
-    await env.DB.prepare('INSERT INTO coach_documents (workspace, reference_hash, metadata, english, persian, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(workspace, reference_hash) DO NOTHING')
-      .bind(workspace.coach_hash, reference, metadata, english, persian, createdAt).run();
+    const english = createCoachReportHtml(scores, { name, id, lang: 'en' });
+    const persian = createCoachReportHtml(scores, { name, id, lang: 'fa' });
+    const writes = await Promise.all(workspaces.map(async workspace => {
+      const context = workspace + ':' + reference + ':';
+      const [metadata, en, fa, form] = await Promise.all([
+        seal(key, context + 'metadata', JSON.stringify({ name, id })),
+        seal(key, context + 'en', english), seal(key, context + 'fa', persian),
+        workspace === 'main-admin' ? seal(key, context + 'form', JSON.stringify({
+          name, id, answers: body.answers, instrument: 'ipip-neo-300-v1', consentVersion: 2, invitedCoach: Boolean(tokenHash)
+        })) : null
+      ]);
+      return env.DB.prepare('INSERT INTO coach_documents (workspace, reference_hash, metadata, english, persian, completed_form, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(workspace, reference_hash) DO NOTHING')
+        .bind(workspace, reference, metadata, en, fa, form, createdAt);
+    }));
+    await env.DB.batch(writes);
     return reply(204);
   }
-  const workspace = await env.DB.prepare('SELECT coach_hash FROM coach_workspaces WHERE coach_hash = ?').bind(tokenHash).first();
+  if (!main && !tokenHash) return reply(401);
+  const scope = main ? 'main-admin' : tokenHash;
+  const workspace = await env.DB.prepare('SELECT coach_hash FROM coach_workspaces WHERE coach_hash = ?').bind(scope).first();
   if (!workspace) return reply(403);
   if (path === '/v1/coach/invitation' && request.method === 'GET') {
     const inviteCode = await deriveInvitation(token);
@@ -97,33 +112,38 @@ export async function handleCoach(request, env, path, token, headers, reply) {
     await env.DB.prepare('DELETE FROM coach_workspaces WHERE coach_hash = ?').bind(tokenHash).run();
     return reply(204);
   }
-  if (path === '/v1/coach/inbox' && request.method === 'GET') {
+  if (route === '/v1/coach/inbox' && request.method === 'GET') {
     const cursor = new URL(request.url).searchParams.get('before');
     const before = cursor === null ? Number.MAX_SAFE_INTEGER : Number(cursor);
     if (!Number.isSafeInteger(before) || before <= 0) return reply(400);
-    const { results } = await env.DB.prepare('SELECT sequence, reference_hash, metadata, created_at FROM coach_documents WHERE workspace = ? AND sequence < ? ORDER BY sequence DESC LIMIT 51').bind(tokenHash, before).all();
+    const { results } = await env.DB.prepare('SELECT sequence, reference_hash, metadata, created_at FROM coach_documents WHERE workspace = ? AND sequence < ? ORDER BY sequence DESC LIMIT 51').bind(scope, before).all();
     const key = await storageKey(env);
     const reports = await Promise.all(results.slice(0, 50).map(async row => {
-      const details = JSON.parse(await open(key, tokenHash + ':' + row.reference_hash + ':metadata', row.metadata));
+      const details = JSON.parse(await open(key, scope + ':' + row.reference_hash + ':metadata', row.metadata));
       return { ...details, createdAt: row.created_at };
     }));
     return json({ reports, next: results.length > 50 ? String(results[49].sequence) : null });
   }
-  if (path === '/v1/coach/document' && ['POST', 'DELETE'].includes(request.method)) {
+  if ((route === '/v1/coach/document' || (main && route === '/v1/coach/form' && request.method === 'POST')) && ['POST', 'DELETE'].includes(request.method)) {
     const body = await readJson(request);
     if (typeof body?.id !== 'string' || !referencePattern.test(body.id)) return reply(400);
     const reference = await hash(body.id.toLowerCase());
     if (request.method === 'DELETE') {
-      await env.DB.prepare('DELETE FROM coach_documents WHERE workspace = ? AND reference_hash = ?').bind(tokenHash, reference).run();
+      await env.DB.prepare('DELETE FROM coach_documents WHERE workspace = ? AND reference_hash = ?').bind(scope, reference).run();
       return reply(204);
+    }
+    if (route === '/v1/coach/form') {
+      const row = await env.DB.prepare('SELECT completed_form FROM coach_documents WHERE workspace = ? AND reference_hash = ?').bind(scope, reference).first();
+      if (!row?.completed_form) return reply(404);
+      return json(JSON.parse(await open(await storageKey(env), scope + ':' + reference + ':form', row.completed_form)));
     }
     if (!['en','fa'].includes(body.lang)) return reply(400);
     const sql = body.lang === 'en'
       ? 'SELECT english AS document FROM coach_documents WHERE workspace = ? AND reference_hash = ?'
       : 'SELECT persian AS document FROM coach_documents WHERE workspace = ? AND reference_hash = ?';
-    const row = await env.DB.prepare(sql).bind(tokenHash, reference).first();
+    const row = await env.DB.prepare(sql).bind(scope, reference).first();
     if (!row) return reply(404);
-    const html = await open(await storageKey(env), tokenHash + ':' + reference + ':' + body.lang, row.document);
+    const html = await open(await storageKey(env), scope + ':' + reference + ':' + body.lang, row.document);
     return json({ html });
   }
   return reply(404);

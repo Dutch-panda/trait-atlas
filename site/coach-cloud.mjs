@@ -5,7 +5,7 @@ const keyPattern = /^[\w-]{43}$/;
 
 async function request(path, method, code, body) {
   const headers = {};
-  if(path !== 'submit' && sessionStorage.getItem('atlas-coach-session'))headers['X-Coach-Session']=sessionStorage.getItem('atlas-coach-session');
+  if(!['submit','main/submit'].includes(path) && sessionStorage.getItem('atlas-coach-session'))headers['X-Coach-Session']=sessionStorage.getItem('atlas-coach-session');
   if (code !== null) {
     if (typeof code !== 'string' || !keyPattern.test(code)) throw new Error('Check the private code and try again.');
     headers.Authorization = 'Bearer ' + code;
@@ -39,11 +39,19 @@ export function submitToCoach(inviteCode, { answers, name, id, consent }) {
   return request('submit', 'POST', inviteCode, { answers, name, id, consent });
 }
 
+export function submitCompletedForm(inviteCode, { answers, name, id, consent }) {
+  return request('main/submit', 'POST', inviteCode || null, { answers, name, id, consent, consentVersion: 2 });
+}
+
+export function readAdminForm(id) {
+  return request('main/form', 'POST', null, { id });
+}
+
 export async function listCoachReports(coachCode) {
   const reports = [];
   let cursor = '';
   do {
-    const page = await request('inbox' + (cursor ? '?before=' + encodeURIComponent(cursor) : ''), 'GET', coachCode);
+    const page = await request((coachCode ? 'inbox' : 'main/inbox') + (cursor ? '?before=' + encodeURIComponent(cursor) : ''), 'GET', coachCode);
     reports.push(...page.reports);
     cursor = page.next;
   } while (cursor);
@@ -51,9 +59,9 @@ export async function listCoachReports(coachCode) {
 }
 
 export async function readCoachReport(coachCode, id, lang = 'en') {
-  return (await request('document', 'POST', coachCode, { id, lang })).html;
+  return (await request(coachCode ? 'document' : 'main/document', 'POST', coachCode, { id, lang })).html;
 }
 
 export function deleteCoachReport(coachCode, id) {
-  return request('document', 'DELETE', coachCode, { id });
+  return request(coachCode ? 'document' : 'main/document', 'DELETE', coachCode, { id });
 }
