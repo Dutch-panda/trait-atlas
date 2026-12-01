@@ -1,3 +1,4 @@
+import { handleProfiles } from './profiles.mjs';
 import {approved,approve} from './identity.mjs';
 import { handleCoach } from './coach.mjs';
 import { readJson } from './read-json.mjs';
@@ -28,12 +29,14 @@ export default {
     if (!methods.includes(request.method)) return reply(405);
     const token = /^Bearer ([\w-]{43})$/.exec(request.headers.get('Authorization') || '');
     if (request.headers.has('Authorization') && !token) return reply(401);
-    const main = /^\/v1\/coach\/main\/(submit|inbox|document|form)$/.test(path);
+    const main = /^\/v1\/coach\/main\/(submit|inbox|document|form|profile-submit|profiles|profile)$/.test(path);
     if (!token && !main && !(coach && path === '/v1/coach/workspace' && request.method === 'POST')) return reply(401);
     try {
       const { success } = await env.REQUEST_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'local' });
       if (!success) return reply(429);
-      if (coach && !['/v1/coach/submit', '/v1/coach/main/submit'].includes(path) && !await approved(request,env)) return reply(403);
+      if (coach && !['/v1/coach/submit', '/v1/coach/main/submit', '/v1/coach/main/profile-submit'].includes(path) && !await approved(request,env)) return reply(403);
+      if (['/v1/coach/main/profile-submit', '/v1/coach/main/profiles', '/v1/coach/main/profile'].includes(path))
+        return await handleProfiles(request, env, path, headers, reply);
       if (coach) return await handleCoach(request, env, path, token?.[1], headers, reply);
       if (request.method === 'POST') return reply(405);
       const id = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token[1])));

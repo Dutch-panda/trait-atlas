@@ -1,37 +1,69 @@
-import {scenes,scoreJourney} from './archetypes.mjs'
-const key='trait-atlas:lantern:v1'
-let answers=Array(scenes.length).fill(null),step=0,started=false,storage=true,confirmReset=false
-try{
- const saved=JSON.parse(localStorage.getItem(key))
- if(saved?.answers?.length===scenes.length&&Array.from(saved.answers).every(a=>a===null||Number.isInteger(a)&&a>=0&&a<3)){
- answers=saved.answers;started=!!saved.started;step=Math.min(scenes.length,Math.max(0,Number.isInteger(saved.step)?saved.step:0))
- const firstEmpty=answers.indexOf(null)
- if(firstEmpty!==-1)step=Math.min(step,firstEmpty)
- }
-}catch{storage=false}
-function save(){try{localStorage.setItem(key,JSON.stringify({answers,step,started}));storage=true}catch{storage=false}}
+import {scenes,archetypes,scoreJourney,frameworkSource,journeyVersion} from './archetypes.mjs'
+import {newJourney,loadDraft,saveDraft,finishJourney,journeyResults,legacyJourney,journeyStorageOK} from './journey-store.mjs'
+import {downloadArchetypeReport} from './profile-reports.mjs'
+import {scoreJourney as scoreLegacy} from './archetypes-v1.mjs'
+
+let draft=loadDraft(),confirmNew=false,busy=false
+export function resetJourneyView(){draft=null;confirmNew=false}
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 export function renderJourney(main,lang){
- const fa=lang==='fa',t=(a,b)=>fa?b:a
- const text=o=>fa?o.fa:o.en
- const done=answers.filter(a=>a!==null).length
- const btn=(action,label,cls='secondary')=>'<button type="button" class="'+cls+'" data-quest="'+action+'">'+label+'</button>'
- const intro=t('Restore the lantern in a forgotten garden. In each scene, choose the action you would most like to take. Every choice lights a tile. There are no right answers.','فانوس یک باغ فراموش‌شده را روشن کن. در هر صحنه کاری را انتخاب کن که بیشتر دوست داری انجام بدهی. هر انتخاب یک خانه را روشن می‌کند. پاسخ درست و غلطی وجود ندارد.')
- const note=t('An original Jung-inspired reflection game using six story figures. These results describe themes in your game choices and have no established measurement validity. Your story can change with context.','این بازیِ خودشناسی با الهام از یونگ و با شش شخصیت داستانی ساخته شده است. نتیجه، مضمون انتخاب‌های تو در بازی است و اعتبار سنجش پژوهشی ندارد. داستان تو در موقعیت‌های مختلف می‌تواند عوض شود.')
- const board='<ol class="quest-board" aria-label="'+t('Journey progress','پیشرفت سفر')+'">'+scenes.map((s,i)=>'<li class="'+(answers[i]!==null?'lit ':'')+(i===step?'current':'')+'">'+(started?'<button data-scene="'+i+'" '+(i>done?'disabled':'')+' aria-label="'+t('Scene ','صحنهٔ ')+(i+1)+'" '+(i===step?'aria-current="step"':'')+'>'+(answers[i]!==null?'✦':i+1)+'</button>':'<span>'+(i+1)+'</span>')+'</li>').join('')+'</ol>'
- let body
- if(!started)body='<section class="sheet"><h2>'+t('A small adventure in self-discovery','یک ماجراجویی کوچک برای خودشناسی')+'</h2><p>'+intro+'</p><p>'+note+'</p><p>'+t('12 scenes · About 5 minutes · No time limit','۱۲ صحنه · حدود ۵ دقیقه · بدون محدودیت زمانی')+'</p>'+btn('start',t('Enter the garden','ورود به باغ'),'primary')+'</section>'
- else if(step<scenes.length){
- const s=scenes[step]
- body='<form id="questForm" class="sheet"><div class="eyebrow">'+t('Scene ','صحنهٔ ')+(step+1)+t(' of 12',' از ۱۲')+'</div><fieldset class="quest-question"><legend>'+text(s)+'</legend><div class="quest-choices">'+s.choices.map((c,i)=>'<label><input required type="radio" name="questChoice" value="'+i+'" '+(answers[step]===i?'checked':'')+'><span>'+text(c)+'</span></label>').join('')+'</div></fieldset><div class="actions">'+(step?btn('back',t('Previous scene','صحنهٔ قبل')):'')+'<button class="primary" type="submit">'+(step===11?t('Reveal my themes','دیدن مضمون‌های من'):t('Light the next tile','روشن کردن خانهٔ بعدی'))+'</button></div></form>'
+ const fa=lang==='fa',t=(en,fa)=>lang==='fa'?fa:en
+ const text=value=>fa?value.fa:value.en
+ const number=value=>Number(value).toLocaleString(fa?'fa-IR':'en')
+ const button=(action,label,cls='secondary')=>'<button type="button" class="'+cls+'" data-quest="'+action+'">'+label+'</button>'
+ const old=legacyJourney()
+ const results=journeyResults()
+ const completed=Boolean(draft&&draft.step===scenes.length&&!draft.answers.includes(null))
+ const note=t('This original reflection game uses the twelve-archetype framework developed by Carol S. Pearson, drawing on Jung’s ideas. Scores describe your story choices; this game has no established measurement validity.','این بازی خودشناسی از چارچوب دوازده‌کهن‌الگویی کارول پیرسون با الهام از ایده‌های یونگ استفاده می‌کند. امتیازها مضمون انتخاب‌های داستانی تو را نشان می‌دهند؛ اعتبار سنجش پژوهشی این بازی بررسی نشده است.')
+ const sceneCount=scenes.length
+ const intro='<section class="sheet"><h2>'+t('Welcome to Lantern Garden','به باغ فانوس خوش آمدی')+'</h2><p>'+t('You and a small group of volunteers are preparing a community garden for an evening open day. The garden has paths, a workshop, a story wall and a festival area. An old decorative lantern is the symbol of the event.','تو و گروه کوچکی از داوطلب‌ها یک باغ عمومی را برای جشن عصر آماده می‌کنید. باغ مسیر پیاده‌روی، کارگاه، دیوار داستان و محل جشن دارد. یک فانوس قدیمی نماد این جشن است.')+'</p><p>'+t('Each scene gives you a fresh situation and three possible contributions. Imagine that each action is possible and safe. Choose what you would actually prefer to do. Your answers gradually light a mosaic; solving a factual riddle is never required.','هر صحنه یک موقعیت تازه و سه راه مشارکت دارد. فرض کن هر سه کار ممکن و امن‌اند. کاری را انتخاب کن که واقعاً ترجیح می‌دهی انجام بدهی. انتخاب‌هایت کم‌کم یک نقش روشن می‌سازند؛ برای پاسخ دادن نیازی به حل معمای دانشی نیست.')+'</p><p>'+number(sceneCount)+t(' scenes · Self-paced · You can review any answer',' صحنه · با سرعت خودت · می‌توانی پاسخ‌ها را مرور کنی')+'</p><p class="small">'+note+'</p></section>'
+ let body=''
+ if(!draft||confirmNew){
+  body=intro+'<form id="journeyNameForm" class="sheet"><label class="formfield">'+t('Name this journey','نام این سفر')+'<input required maxlength="80" name="journeyName" dir="auto" autocomplete="off"></label><div class="actions"><button class="primary" type="submit">'+t('Enter the garden','ورود به باغ')+'</button>'+(draft?button('cancel',t('Return to current journey','برگشت به سفر فعلی')):'')+'</div><p class="small">'+t('Completed journeys stay in your results list when you start another.','وقتی سفر تازه‌ای شروع می‌کنی، سفرهای کامل‌شده در فهرست نتیجه‌ها می‌مانند.')+'</p></form>'
+ }else if(!completed){
+  const index=draft.step,s=scenes[index]
+  body='<p class="session-title">'+esc(draft.name)+' · <bdi>'+esc(draft.id.slice(0,8))+'</bdi></p>'+board()+ '<form id="questForm" class="sheet"><div class="eyebrow">'+t('Scene ','صحنهٔ ')+number(index+1)+t(' of ',' از ')+number(sceneCount)+'</div><p class="scene-context">'+esc(fa?s.contextFa:s.contextEn)+'</p><fieldset class="quest-question"><legend>'+esc(text(s))+'</legend><div class="quest-choices">'+s.choices.map((choice,i)=>'<label><input required type="radio" name="questChoice" value="'+i+'" '+(draft.answers[index]===i?'checked':'')+'><span>'+esc(text(choice))+'</span></label>').join('')+'</div></fieldset><div class="actions">'+(index?button('back',t('Previous scene','صحنهٔ قبل')):'')+'<button class="primary" type="submit">'+(index===sceneCount-1?t('Reveal my themes','دیدن مضمون‌های من'):t('Light the next tile','روشن کردن خانهٔ بعدی'))+'</button></div></form><div class="actions">'+button('intro',t('Read the setting again','خواندن دوبارهٔ فضای داستان'))+button('new',t('Start another journey','شروع سفر دیگر'))+'</div><div id="setting"></div>'
  }else{
- const ranked=scoreJourney(answers),cut=ranked[2].score,tied=ranked.filter(a=>a.score===cut)
- body='<section class="sheet"><h2>'+t('Three themes in your story','سه مضمون در داستان تو')+'</h2><p>'+note+'</p><p>'+t('Themes receive 2 points for a main choice and 1 for a related choice. Equal scores share a place; the display uses the catalog order to break ties.','هر انتخاب به مضمون اصلی ۲ امتیاز و به مضمون همراه ۱ امتیاز می‌دهد. امتیازهای برابر جایگاه یکسان دارند؛ ترتیب نمایش آن‌ها از فهرست بازی می‌آید.')+'</p>'+(tied.length>1?'<p class="notice">'+t('There is a tie at the third-place boundary. Equally supported themes include ','در مرز جایگاه سوم تساوی وجود دارد. مضمون‌های هم‌امتیاز عبارت‌اند از ')+tied.map(text).join(' · ')+'.</p>':'')+'</section>'+ranked.slice(0,3).map(a=>'<article class="sheet"><div class="eyebrow">'+t(a.theme,a.themeFa)+' · '+a.score+t(' story points',' امتیاز داستان')+'</div><h2>'+text(a)+'</h2><p>'+t(a.description,a.descriptionFa)+'</p><p><strong>'+t('Reflect','کمی فکر کن')+'</strong> · '+t(a.prompt,a.promptFa)+'</p><details><summary>'+t('Choices behind this theme','انتخاب‌های پشت این مضمون')+'</summary>'+answers.map((v,i)=>({v,i,c:scenes[i].choices[v]})).filter(o=>o.c.primary===a.id||o.c.secondary===a.id).map(o=>'<p>'+t('Scene ','صحنهٔ ')+(o.i+1)+' · '+text(o.c)+' ('+(o.c.primary===a.id?2:1)+')</p>').join('')+'</details></article>').join('')+'<section class="sheet"><h2>'+t('Carry it into your week','این هفته امتحانش کن')+'</h2><p>'+t('Choose one theme that feels familiar and one that surprises you. Find a real example of each, then ask someone you trust what they notice. You can bring this page to a coaching conversation.','یک مضمون آشنا و یک مضمون غافلگیرکننده را انتخاب کن. برای هرکدام نمونه‌ای از زندگی‌ات پیدا کن، بعد از فردی که به او اعتماد داری بپرس چه چیزی می‌بیند. می‌توانی این صفحه را در جلسهٔ مربیگری نشان بدهی.')+'</p><details><summary>'+t('All six themes','هر شش مضمون')+'</summary>'+ranked.map(a=>'<p>'+text(a)+' · '+a.score+'</p>').join('')+'</details><div class="actions">'+btn('review',t('Review my choices','مرور انتخاب‌ها'))+btn('reset',t('Play again','بازی دوباره'))+'</div></section>'
+  const ranked=scoreJourney(draft.answers,journeyVersion),cut=ranked[2].score,tied=ranked.filter(a=>a.score===cut)
+  body='<p class="session-title">'+esc(draft.name)+' · <bdi>'+esc(draft.id.slice(0,8))+'</bdi></p>'+board()+'<section class="sheet"><h2>'+t('Three leading themes','سه مضمون برجسته')+'</h2><p>'+note+'</p><p>'+t('Each main choice contributes 2 points and its related theme receives 1. All twelve themes have equal opportunities. Equal scores share a rank; their display order comes from the catalog.','هر انتخاب به مضمون اصلی ۲ امتیاز و به مضمون همراه ۱ امتیاز می‌دهد. هر دوازده مضمون فرصت یکسان دارند. امتیازهای برابر رتبهٔ مشترک دارند و ترتیب نمایششان از فهرست می‌آید.')+'</p>'+(tied.length>1?'<p class="notice">'+t('Tied at the third-place boundary: ','در مرز جایگاه سوم هم‌امتیازند: ')+tied.map(text).map(esc).join(' · ')+'</p>':'')+'</section>'+ranked.slice(0,3).map(a=>'<article class="sheet"><div class="eyebrow">'+esc(t(a.theme,a.themeFa))+' · '+number(a.score)+t(' story points',' امتیاز داستان')+'</div><h2>'+esc(text(a))+'</h2><p>'+esc(t(a.description,a.descriptionFa))+'</p><p>'+esc(t(a.prompt,a.promptFa))+'</p><details><summary>'+t('Choices behind this theme','انتخاب‌های پشت این مضمون')+'</summary>'+draft.answers.map((choice,i)=>({choice,i,c:scenes[i].choices[choice]})).filter(o=>o.c.primary===a.id||o.c.secondary===a.id).map(o=>'<p>'+t('Scene ','صحنهٔ ')+number(o.i+1)+' · '+esc(text(o.c))+' ('+number(o.c.primary===a.id?2:1)+')</p>').join('')+'</details></article>').join('')+'<section class="sheet"><h2>'+t('Your archetype report','گزارش کهن‌الگوهای تو')+'</h2><div class="actions">'+button('pdf',t('Download archetype PDF','دریافت PDF کهن‌الگوها'),'primary')+'<a class="secondary" href="#profile">'+t('Add to my profile','افزودن به پروفایل من')+'</a>'+button('review',t('Review choices','مرور انتخاب‌ها'))+button('new',t('New journey','سفر تازه'))+'</div><p id="journeyStatus" role="status"></p><details><summary>'+t('All twelve themes','هر دوازده مضمون')+'</summary>'+ranked.map(a=>'<p>'+esc(text(a))+' · '+number(a.score)+' — '+esc(t(a.description,a.descriptionFa))+'</p>').join('')+'</details></section>'
  }
- main.innerHTML='<div class="wide quest"><div class="eyebrow">'+t('Story puzzle','معمای داستانی')+'</div><h1>'+t('Lantern Quest','سفر فانوس')+'</h1>'+board+body+(confirmReset?'<section class="sheet" role="alert"><p>'+t('Replace this journey and start with an empty board?','این سفر پاک شود و با یک صفحهٔ خالی شروع کنی؟')+'</p><div class="actions">'+btn('confirm',t('Start a new journey','شروع سفر تازه'),'primary')+btn('cancel',t('Keep this journey','نگه‌داشتن این سفر'))+'</div></section>':'')+'<p class="small">'+(storage?t('Your progress stays in this browser on this device.','پیشرفت تو در همین مرورگر و همین دستگاه می‌ماند.'):t('Storage is unavailable. Keep this tab open.','ذخیره ممکن نیست. این برگه را باز نگه دار.'))+'</p><details class="sheet"><summary>'+t('About the ideas','دربارهٔ ایده‌ها')+'</summary><p>'+note+'</p><p>'+t('Jung described archetypes as recurring symbolic patterns. This game’s six figures and scoring were written for Trait Atlas.','یونگ کهن‌الگوها را الگوهای نمادین تکرارشونده توصیف می‌کرد. شش شخصیت و روش امتیازدهی این بازی برای اطلس ویژگی‌ها نوشته شده‌اند.')+'</p><a href="https://www.thesap.org.uk/articles-on-jungian-psychology-2/carl-gustav-jung/jungs-model-psyche/" target="_blank" rel="noreferrer">'+t('Read about Jung’s ideas','دربارهٔ ایده‌های یونگ بخوان')+'</a></details></div>'
- main.querySelector('#questForm')?.addEventListener('submit',e=>{e.preventDefault();answers[step]=Number(new FormData(e.target).get('questChoice'));step++;save();renderJourney(main,lang);main.focus();scrollTo(0,0)})
- main.querySelectorAll('[data-quest],[data-scene]').forEach(b=>b.onclick=()=>{
- if(b.dataset.scene!==undefined)step=Number(b.dataset.scene)
- switch(b.dataset.quest){case 'start':started=true;break;case 'back':step--;break;case 'review':step=0;break;case 'reset':confirmReset=true;break;case 'cancel':confirmReset=false;break;case 'confirm':answers=Array(scenes.length).fill(null);step=0;started=true;confirmReset=false;break}
- save();renderJourney(main,lang);main.focus()
+ const archive=results.length?'<section class="sheet"><h2>'+t('Saved journeys','سفرهای ذخیره‌شده')+'</h2>'+results.map(result=>'<div class="session-row"><span>'+esc(result.name)+' · <bdi>'+esc(result.id.slice(0,8))+'</bdi></span><button class="secondary" data-journey="'+esc(result.id)+'">'+t('Open result','باز کردن نتیجه')+'</button></div>').join('')+'</section>':''
+ let legacy=''
+ if(old?.answers?.length===12&&old.answers.every(v=>Number.isInteger(v)&&v>=0&&v<3)){
+  const legacyScores=scoreLegacy(old.answers)
+  legacy='<details class="sheet"><summary>'+t('Earlier six-theme journey','سفر قبلی با شش مضمون')+'</summary><p>'+t('Your earlier result is preserved here with its original scoring. Complete the new journey to explore all twelve themes.','نتیجهٔ قبلی تو با روش امتیازدهی خودش اینجا نگه داشته شده است. برای بررسی هر دوازده مضمون، سفر تازه را کامل کن.')+'</p>'+legacyScores.slice(0,3).map(a=>'<p>'+esc(text(a))+' · '+number(a.score)+'</p>').join('')+'</details>'
+ }
+ main.innerHTML='<div class="wide quest"><div class="eyebrow">'+t('Story puzzle · Twelve archetypes','معمای داستانی · دوازده کهن‌الگو')+'</div><h1>'+t('Lantern Quest','سفر فانوس')+'</h1>'+body+archive+legacy+'<p class="small">'+(journeyStorageOK?t('Journeys are saved on this device. A profile can be sent to the administrator with your permission.','سفرها روی همین دستگاه ذخیره می‌شوند. با اجازهٔ تو می‌توان پروفایل را برای مدیر فرستاد.'):t('Browser storage is unavailable. Keep this tab open.','ذخیره در مرورگر ممکن نیست. این برگه را باز نگه دار.'))+'</p><details class="sheet"><summary>'+t('About the framework','دربارهٔ چارچوب')+'</summary><p>'+note+'</p><a target="_blank" rel="noreferrer" href="'+esc(frameworkSource)+'">'+t('Carol S. Pearson’s framework','چارچوب کارول پیرسون')+'</a></details></div>'
+ function board(){
+  const firstEmpty=draft.answers.indexOf(null),max=firstEmpty<0?sceneCount-1:firstEmpty
+  return '<ol class="quest-board" aria-label="'+t('Journey progress','پیشرفت سفر')+'">'+scenes.map((_,i)=>'<li class="'+(draft.answers[i]!==null?'lit ':'')+(i===draft.step?'current':'')+'"><button type="button" data-scene="'+i+'" '+(i>max?'disabled':'')+' aria-label="'+t('Scene ','صحنهٔ ')+number(i+1)+'" '+(i===draft.step?'aria-current="step"':'')+'>'+(draft.answers[i]!==null?'✦':number(i+1))+'</button></li>').join('')+'</ol>'
+ }
+ function redraw(){saveDraft(draft);renderJourney(main,lang);main.focus();scrollTo(0,0)}
+ main.querySelector('#journeyNameForm')?.addEventListener('submit',e=>{
+  e.preventDefault()
+  const input=e.target.elements.journeyName,name=input.value.trim()
+  if(!name){input.setCustomValidity(t('Enter a journey name.','یک نام برای سفر بنویس.'));input.reportValidity();input.oninput=()=>input.setCustomValidity('');return}
+  draft=newJourney(name);confirmNew=false;redraw()
+ })
+ main.querySelector('#questForm')?.addEventListener('submit',e=>{
+  e.preventDefault();draft.answers[draft.step]=Number(new FormData(e.target).get('questChoice'));draft.step++
+  if(draft.step===sceneCount)finishJourney(draft)
+  redraw()
+ })
+ main.querySelectorAll('[data-quest],[data-scene],[data-journey]').forEach(b=>b.onclick=async()=>{
+  if(b.dataset.journey){draft={...results.find(r=>r.id===b.dataset.journey),step:sceneCount,started:true};confirmNew=false;redraw();return}
+  if(b.dataset.scene!==undefined){draft.step=Number(b.dataset.scene);redraw();return}
+  switch(b.dataset.quest){
+   case 'back':draft.step--;redraw();break
+   case 'intro':main.querySelector('#setting').innerHTML=intro;break
+   case 'new':confirmNew=true;renderJourney(main,lang);break
+   case 'cancel':confirmNew=false;renderJourney(main,lang);break
+   case 'review':draft.step=0;redraw();break
+   case 'pdf':
+    if(busy)return
+    busy=true;b.disabled=true
+    try{await downloadArchetypeReport(draft,lang)}catch{const status=main.querySelector('#journeyStatus');if(status)status.textContent=t('The PDF could not be created. Try again.','PDF ساخته نشد. دوباره تلاش کن.')}finally{busy=false;b.disabled=false}
+    break
+  }
  })
 }

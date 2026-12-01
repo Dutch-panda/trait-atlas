@@ -1,19 +1,10 @@
+import {hash, open, seal, storageKey, toBase64} from './encryption.mjs';
 import { score } from '../site/assessment.mjs';
 import { createCoachReportHtml } from './coach-report.mjs';
 import { readJson } from './read-json.mjs';
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
 const referencePattern = /^[a-z0-9]{8}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{12}$/i;
-const toBytes = text => Uint8Array.from(atob(text), char => char.charCodeAt(0));
-
-function toBase64(value) {
-  const bytes = new Uint8Array(value);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return btoa(binary);
-}
-
 function newCode() {
   return toBase64(crypto.getRandomValues(new Uint8Array(32))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
@@ -23,25 +14,6 @@ async function deriveInvitation(coachCode) {
   const key = await crypto.subtle.importKey('raw', encoder.encode(coachCode), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const bytes = await crypto.subtle.sign('HMAC', key, encoder.encode('Trait Atlas: workspace invitation: v1'));
   return toBase64(bytes).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
-
-async function hash(value) {
-  return toBase64(await crypto.subtle.digest('SHA-256', encoder.encode(value)));
-}
-
-async function storageKey(env) {
-  return crypto.subtle.importKey('raw', toBytes(env.COACH_DOCUMENT_KEY), 'AES-GCM', false, ['encrypt', 'decrypt']);
-}
-
-async function seal(key, context, value) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encoder.encode(context) }, key, encoder.encode(value));
-  return toBase64(iv) + '.' + toBase64(cipher);
-}
-
-async function open(key, context, envelope) {
-  const [iv, cipher] = envelope.split('.');
-  return decoder.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: toBytes(iv), additionalData: encoder.encode(context) }, key, toBytes(cipher)));
 }
 
 export async function handleCoach(request, env, path, token, headers, reply) {

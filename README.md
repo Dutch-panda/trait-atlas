@@ -24,6 +24,12 @@ Pushes to main publish the site directory through the GitHub Pages Actions workf
 
 Run the storage integration test using `node --test worker/storage.test.mjs` with a current Node release supporting node:sqlite. The vendored pdf-lib license is in site/vendor.
 
-## Lantern Quest
+## Lantern Quest and profiles
 
-The bilingual Lantern Quest route (`#journey`) is an original twelve-scene story game. Choices give two points to a primary theme and one to a related theme. Six figures have equal opportunities across the game. Results explain three leading themes, show answer evidence, and disclose tied ranks. This Jung-inspired creative reflection has no established psychometric validity. Journey progress stays in this browser. The six figures and scoring are original editorial choices for this game.
+The bilingual Lantern Quest route (`#journey`) is a 24-scene story game using twelve archetype names from Carol S. Pearson's framework. Each scene explains its setting. Choices give two points to a main theme and one to a related theme, with equal opportunities for all twelve themes. Results disclose ties and show the choices behind each score. This original reflection game has no established psychometric validity. Earlier six-theme results remain readable with their original scoring.
+
+Name each journey and download its archetype report. Under **My profile**, select a completed Big Five session and a completed second-edition journey belonging to the same person, then create a named snapshot. The profile offers three PDFs: Big Five, archetypes, and combined coaching review. The combined report explores agreements, differences, learning activities, example occupations, and a two-week plan while keeping the two scoring systems separate.
+
+Local tests and profiles stay on the device. An explicit sharing choice sends the profile, both original answer sets, and bilingual reports to encrypted Cloudflare D1 storage. After the existing GitHub sign-in approval, the main administrator uses **Coach → Open saved profiles** to inspect reports and original responses, download PDFs, or delete the archived profile. Separate test submissions remain managed in their own inbox.
+
+For backend installation apply all Worker migrations, including `0006_integrated_profiles.sql`, before deploying. Reuse the existing encryption secret so earlier stored records remain readable.
