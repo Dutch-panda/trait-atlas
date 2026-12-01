@@ -1,3 +1,4 @@
+import {renderJourney} from './journey.mjs'
 import {items,score} from './assessment.mjs'
 import {itemsFa} from './items-fa.mjs'
 import {reportModel,downloadReport} from './reports.mjs'
@@ -38,7 +39,7 @@ function nameForm(invite='',existing=null){
 }
 function chrome(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr'
- document.querySelector('nav').innerHTML=[['overview',t('Overview','خانه')],['sessions',t('My sessions','جلسه‌های من')],['assessment',t('Assessment','آزمون')],['reports',t('Results','نتیجه‌ها')],['coach',t('Coach','مربی')]].map(([id,label])=>link(id,label,'')).join('')
+ document.querySelector('nav').innerHTML=[['overview',t('Overview','خانه')],['sessions',t('My sessions','جلسه‌های من')],['assessment',t('Assessment','آزمون')],['reports',t('Results','نتیجه‌ها')],['journey',t('Lantern Quest','سفر فانوس')],['coach',t('Coach','مربی')]].map(([id,label])=>link(id,label,'')).join('')
  const l=document.querySelector('#language');l.textContent=t('فارسی','English');l.lang=t('fa','en')
  document.querySelector('.skip').textContent=t('Skip to content','رفتن به محتوای اصلی')
  document.querySelector('nav').ariaLabel=t('Workspace','بخش‌های برنامه')
@@ -52,6 +53,7 @@ function overview(){
  [t('Career directions','مسیرهای شغلی'),t('Explore work environments and sample roles through your trait profile.','با توجه به ویژگی‌هایت چند محیط کاری و شغل را بررسی کن.'),'careers'],
  [t('My results','نتیجه‌های من'),t('Read your personal report and choose what to share with your coach.','گزارش خودت را بخوان و تصمیم بگیر چه چیزی را با مربی در میان بگذاری.'),'reports']]
  main.innerHTML='<section class="hero"><div class="intro">'+heading(t('Career exploration','شناخت مسیر شغلی'),t('Your personality,<br>mapped.','نقشهٔ شخصیت تو'))+'<p>'+t('Explore five dimensions of your personality and what they could mean for your next step in work or study.','پنج ویژگی شخصیتت را بشناس و ببین چطور می‌توانند در انتخاب مسیر درس یا کار کمکت کنند.')+'</p><div class="actions">'+link(state?.complete?'reports':'assessment',state?.complete?t('View your profile','دیدن نتیجه'):state?t('Resume assessment','ادامهٔ آزمون'):t('Start assessment','شروع آزمون'),'primary')+'<span class="small">'+t('300 statements · Self-paced','۳۰۰ جمله · با سرعت خودت')+'</span></div></div><div class="chart"><canvas aria-hidden="true"></canvas><span class="map-label">'+t('Fig. 01 / Trait landscape','شکل ۱ / نقشهٔ ویژگی‌ها')+'</span></div></section><div class="sectionhead"><h2>'+t('Your workspace','میز کار تو')+'</h2></div><div class="cards">'+cards.map(([h,d,p],i)=>'<article class="card"><span class="icon '+['sage','clay','blue'][i]+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+icons[i]+'</svg></span><h3>'+h+'</h3><p>'+d+'</p>'+link(p,t('Open →','ورود ←'))+'</article>').join('')+'</div>'
+ main.insertAdjacentHTML('beforeend','<section class="sheet quest-invite"><div><div class="eyebrow">'+t('A different way to reflect','راهی تازه برای خودشناسی')+'</div><h2>'+t('Find your story themes','مضمون‌های داستانت را پیدا کن')+'</h2><p>'+t('Light a garden lantern through 12 playful choices, then explore your three leading archetypal themes.','با ۱۲ انتخاب بازیگوشانه فانوس باغ را روشن کن، بعد سه مضمون اصلی داستانت را ببین.')+'</p></div>'+link('journey',t('Play Lantern Quest','بازی سفر فانوس'),'primary')+'</section>')
  drawTerrain(main.querySelector('canvas'))
  const names=lang==='fa'?['پذیرش تجربه‌های تازه','مسئولیت‌پذیری','برون‌گرایی','سازگاری با دیگران','حساسیت به فشار روانی']:['Openness','Conscientiousness','Extraversion','Agreeableness','Neuroticism']
  const defs=lang==='fa'?['علاقه به ایده‌ها و تجربه‌های تازه.','شیوهٔ برنامه‌ریزی و پیگیری کارها.','تمایل به فعالیت و بودن در جمع.','شیوهٔ اعتماد، گفت‌وگو و همکاری.','واکنش تو به فشار و احساسات ناخوشایند.']:['How you approach ideas and new experiences.','How you plan and follow through.','How you engage with activity and company.','How you approach trust and cooperation.','How you tend to experience stress.']
@@ -117,6 +119,7 @@ function render(){
  else if(hash==='sessions')sessionList()
  else if(hash==='reports'||hash==='careers')results(hash==='careers')
  else if(hash==='new'||hash.startsWith('invite/'))main.innerHTML=wrap(nameForm(activeInvite()))
+ else if(hash==='journey')renderJourney(main,lang)
  else if(hash==='coach')coach()
  else overview()
  if(notice){const p=document.createElement('p');p.className='notice';p.role='status';p.textContent=notice;main.prepend(p);notice=''}

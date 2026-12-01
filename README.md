@@ -23,3 +23,7 @@ Serve the static frontend with `python3 -m http.server 8000 --directory site`. O
 Pushes to main publish the site directory through the GitHub Pages Actions workflow. The database and Worker deploy separately. From the worker directory run `npx wrangler d1 migrations apply big-five-coaching-responses --remote` and `npx wrangler deploy` with an authorized Cloudflare account. For a new installation create a D1 database, replace its ID in the Worker configuration, set the allowed Pages origin, and update the endpoint in site/config.mjs.
 
 Run the storage integration test using `node --test worker/storage.test.mjs` with a current Node release supporting node:sqlite. The vendored pdf-lib license is in site/vendor.
+
+## Lantern Quest
+
+The bilingual Lantern Quest route (`#journey`) is an original twelve-scene story game. Choices give two points to a primary theme and one to a related theme. Six figures have equal opportunities across the game. Results explain three leading themes, show answer evidence, and disclose tied ranks. This Jung-inspired creative reflection has no established psychometric validity. Journey progress stays in this browser. The six figures and scoring are original editorial choices for this game.

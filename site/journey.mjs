@@ -1,0 +1,37 @@
+import {scenes,scoreJourney} from './archetypes.mjs'
+const key='trait-atlas:lantern:v1'
+let answers=Array(scenes.length).fill(null),step=0,started=false,storage=true,confirmReset=false
+try{
+ const saved=JSON.parse(localStorage.getItem(key))
+ if(saved?.answers?.length===scenes.length&&Array.from(saved.answers).every(a=>a===null||Number.isInteger(a)&&a>=0&&a<3)){
+ answers=saved.answers;started=!!saved.started;step=Math.min(scenes.length,Math.max(0,Number.isInteger(saved.step)?saved.step:0))
+ const firstEmpty=answers.indexOf(null)
+ if(firstEmpty!==-1)step=Math.min(step,firstEmpty)
+ }
+}catch{storage=false}
+function save(){try{localStorage.setItem(key,JSON.stringify({answers,step,started}));storage=true}catch{storage=false}}
+export function renderJourney(main,lang){
+ const fa=lang==='fa',t=(a,b)=>fa?b:a
+ const text=o=>fa?o.fa:o.en
+ const done=answers.filter(a=>a!==null).length
+ const btn=(action,label,cls='secondary')=>'<button type="button" class="'+cls+'" data-quest="'+action+'">'+label+'</button>'
+ const intro=t('Restore the lantern in a forgotten garden. In each scene, choose the action you would most like to take. Every choice lights a tile. There are no right answers.','فانوس یک باغ فراموش‌شده را روشن کن. در هر صحنه کاری را انتخاب کن که بیشتر دوست داری انجام بدهی. هر انتخاب یک خانه را روشن می‌کند. پاسخ درست و غلطی وجود ندارد.')
+ const note=t('An original Jung-inspired reflection game using six story figures. These results describe themes in your game choices and have no established measurement validity. Your story can change with context.','این بازیِ خودشناسی با الهام از یونگ و با شش شخصیت داستانی ساخته شده است. نتیجه، مضمون انتخاب‌های تو در بازی است و اعتبار سنجش پژوهشی ندارد. داستان تو در موقعیت‌های مختلف می‌تواند عوض شود.')
+ const board='<ol class="quest-board" aria-label="'+t('Journey progress','پیشرفت سفر')+'">'+scenes.map((s,i)=>'<li class="'+(answers[i]!==null?'lit ':'')+(i===step?'current':'')+'">'+(started?'<button data-scene="'+i+'" '+(i>done?'disabled':'')+' aria-label="'+t('Scene ','صحنهٔ ')+(i+1)+'" '+(i===step?'aria-current="step"':'')+'>'+(answers[i]!==null?'✦':i+1)+'</button>':'<span>'+(i+1)+'</span>')+'</li>').join('')+'</ol>'
+ let body
+ if(!started)body='<section class="sheet"><h2>'+t('A small adventure in self-discovery','یک ماجراجویی کوچک برای خودشناسی')+'</h2><p>'+intro+'</p><p>'+note+'</p><p>'+t('12 scenes · About 5 minutes · No time limit','۱۲ صحنه · حدود ۵ دقیقه · بدون محدودیت زمانی')+'</p>'+btn('start',t('Enter the garden','ورود به باغ'),'primary')+'</section>'
+ else if(step<scenes.length){
+ const s=scenes[step]
+ body='<form id="questForm" class="sheet"><div class="eyebrow">'+t('Scene ','صحنهٔ ')+(step+1)+t(' of 12',' از ۱۲')+'</div><fieldset class="quest-question"><legend>'+text(s)+'</legend><div class="quest-choices">'+s.choices.map((c,i)=>'<label><input required type="radio" name="questChoice" value="'+i+'" '+(answers[step]===i?'checked':'')+'><span>'+text(c)+'</span></label>').join('')+'</div></fieldset><div class="actions">'+(step?btn('back',t('Previous scene','صحنهٔ قبل')):'')+'<button class="primary" type="submit">'+(step===11?t('Reveal my themes','دیدن مضمون‌های من'):t('Light the next tile','روشن کردن خانهٔ بعدی'))+'</button></div></form>'
+ }else{
+ const ranked=scoreJourney(answers),cut=ranked[2].score,tied=ranked.filter(a=>a.score===cut)
+ body='<section class="sheet"><h2>'+t('Three themes in your story','سه مضمون در داستان تو')+'</h2><p>'+note+'</p><p>'+t('Themes receive 2 points for a main choice and 1 for a related choice. Equal scores share a place; the display uses the catalog order to break ties.','هر انتخاب به مضمون اصلی ۲ امتیاز و به مضمون همراه ۱ امتیاز می‌دهد. امتیازهای برابر جایگاه یکسان دارند؛ ترتیب نمایش آن‌ها از فهرست بازی می‌آید.')+'</p>'+(tied.length>1?'<p class="notice">'+t('There is a tie at the third-place boundary. Equally supported themes include ','در مرز جایگاه سوم تساوی وجود دارد. مضمون‌های هم‌امتیاز عبارت‌اند از ')+tied.map(text).join(' · ')+'.</p>':'')+'</section>'+ranked.slice(0,3).map(a=>'<article class="sheet"><div class="eyebrow">'+t(a.theme,a.themeFa)+' · '+a.score+t(' story points',' امتیاز داستان')+'</div><h2>'+text(a)+'</h2><p>'+t(a.description,a.descriptionFa)+'</p><p><strong>'+t('Reflect','کمی فکر کن')+'</strong> · '+t(a.prompt,a.promptFa)+'</p><details><summary>'+t('Choices behind this theme','انتخاب‌های پشت این مضمون')+'</summary>'+answers.map((v,i)=>({v,i,c:scenes[i].choices[v]})).filter(o=>o.c.primary===a.id||o.c.secondary===a.id).map(o=>'<p>'+t('Scene ','صحنهٔ ')+(o.i+1)+' · '+text(o.c)+' ('+(o.c.primary===a.id?2:1)+')</p>').join('')+'</details></article>').join('')+'<section class="sheet"><h2>'+t('Carry it into your week','این هفته امتحانش کن')+'</h2><p>'+t('Choose one theme that feels familiar and one that surprises you. Find a real example of each, then ask someone you trust what they notice. You can bring this page to a coaching conversation.','یک مضمون آشنا و یک مضمون غافلگیرکننده را انتخاب کن. برای هرکدام نمونه‌ای از زندگی‌ات پیدا کن، بعد از فردی که به او اعتماد داری بپرس چه چیزی می‌بیند. می‌توانی این صفحه را در جلسهٔ مربیگری نشان بدهی.')+'</p><details><summary>'+t('All six themes','هر شش مضمون')+'</summary>'+ranked.map(a=>'<p>'+text(a)+' · '+a.score+'</p>').join('')+'</details><div class="actions">'+btn('review',t('Review my choices','مرور انتخاب‌ها'))+btn('reset',t('Play again','بازی دوباره'))+'</div></section>'
+ }
+ main.innerHTML='<div class="wide quest"><div class="eyebrow">'+t('Story puzzle','معمای داستانی')+'</div><h1>'+t('Lantern Quest','سفر فانوس')+'</h1>'+board+body+(confirmReset?'<section class="sheet" role="alert"><p>'+t('Replace this journey and start with an empty board?','این سفر پاک شود و با یک صفحهٔ خالی شروع کنی؟')+'</p><div class="actions">'+btn('confirm',t('Start a new journey','شروع سفر تازه'),'primary')+btn('cancel',t('Keep this journey','نگه‌داشتن این سفر'))+'</div></section>':'')+'<p class="small">'+(storage?t('Your progress stays in this browser on this device.','پیشرفت تو در همین مرورگر و همین دستگاه می‌ماند.'):t('Storage is unavailable. Keep this tab open.','ذخیره ممکن نیست. این برگه را باز نگه دار.'))+'</p><details class="sheet"><summary>'+t('About the ideas','دربارهٔ ایده‌ها')+'</summary><p>'+note+'</p><p>'+t('Jung described archetypes as recurring symbolic patterns. This game’s six figures and scoring were written for Trait Atlas.','یونگ کهن‌الگوها را الگوهای نمادین تکرارشونده توصیف می‌کرد. شش شخصیت و روش امتیازدهی این بازی برای اطلس ویژگی‌ها نوشته شده‌اند.')+'</p><a href="https://www.thesap.org.uk/articles-on-jungian-psychology-2/carl-gustav-jung/jungs-model-psyche/" target="_blank" rel="noreferrer">'+t('Read about Jung’s ideas','دربارهٔ ایده‌های یونگ بخوان')+'</a></details></div>'
+ main.querySelector('#questForm')?.addEventListener('submit',e=>{e.preventDefault();answers[step]=Number(new FormData(e.target).get('questChoice'));step++;save();renderJourney(main,lang);main.focus();scrollTo(0,0)})
+ main.querySelectorAll('[data-quest],[data-scene]').forEach(b=>b.onclick=()=>{
+ if(b.dataset.scene!==undefined)step=Number(b.dataset.scene)
+ switch(b.dataset.quest){case 'start':started=true;break;case 'back':step--;break;case 'review':step=0;break;case 'reset':confirmReset=true;break;case 'cancel':confirmReset=false;break;case 'confirm':answers=Array(scenes.length).fill(null);step=0;started=true;confirmReset=false;break}
+ save();renderJourney(main,lang);main.focus()
+ })
+}
