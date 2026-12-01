@@ -24,12 +24,12 @@ Pushes to main publish the site directory through the GitHub Pages Actions workf
 
 Run the storage integration test using `node --test worker/storage.test.mjs` with a current Node release supporting node:sqlite. The vendored pdf-lib license is in site/vendor.
 
-## Lantern Quest and profiles
+## Archetype questionnaire and profiles
 
-The bilingual Lantern Quest route (`#journey`) is a 24-scene story game using twelve archetype names from Carol S. Pearson's framework. Each scene explains its setting. Choices give two points to a main theme and one to a related theme, with equal opportunities for all twelve themes. Results disclose ties and show the choices behind each score. This original reflection game has no established psychometric validity. Earlier six-theme results remain readable with their original scoring.
+The bilingual archetype route (`#journey`) uses 36 everyday statements, with six per page. Every statement has the same five responses, from Not like me (1) to Very much like me (5). Each of twelve themes averages three equally weighted answers. Original statements draw on Carol S. Pearson's archetype framework. These reflection scores have no established psychometric validity.
 
-Name each journey and download its archetype report. Under **My profile**, select a completed Big Five session and a completed second-edition journey belonging to the same person, then create a named snapshot. The profile offers three PDFs: Big Five, archetypes, and combined coaching review. The combined report explores agreements, differences, learning activities, example occupations, and a two-week plan while keeping the two scoring systems separate.
+The current questionnaire is version `archetypes-v3`. Earlier six-theme and twelve-theme story results retain their own versions and scoring. Completed twelve-theme story results remain available in the saved result list and can still be paired with Big Five results. New questionnaires save progress on each answer.
 
-Local tests and profiles stay on the device. An explicit sharing choice sends the profile, both original answer sets, and bilingual reports to encrypted Cloudflare D1 storage. After the existing GitHub sign-in approval, the main administrator uses **Coach → Open saved profiles** to inspect reports and original responses, download PDFs, or delete the archived profile. Separate test submissions remain managed in their own inbox.
+Under **My profile**, select a named Big Five result and a named archetype result belonging to the same person. The named snapshot offers separate Big Five and archetype PDFs and a combined coaching PDF. The combined report uses the correct method for each result version and explores learning activities, work examples and coaching questions. Low questionnaire averages are identified explicitly. Theme-to-facet comparisons require a questionnaire theme average of at least 3.5.
 
-For backend installation apply all Worker migrations, including `0006_integrated_profiles.sql`, before deploying. Reuse the existing encryption secret so earlier stored records remain readable.
+An explicit sharing choice sends the paired original answers and bilingual reports to encrypted Cloudflare D1 storage. After GitHub sign-in approval, the administrator uses **Coach → Open saved profiles** to inspect the original answers, read reports, download PDFs or delete the archived profile.

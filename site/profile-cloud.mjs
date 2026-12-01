@@ -15,7 +15,7 @@ async function request(route, method, body) {
   });
   if ([401,403].includes(response.status)) throw new Error('Verify your administrator sign-in and try again.');
   if (response.status === 404) throw new Error('This saved profile could not be found.');
-  if (response.status === 400) throw new Error('Select a named, completed Big Five assessment and a completed second-edition journey.');
+  if (response.status === 400) throw new Error('Select a named, completed Big Five assessment and a completed archetype assessment.');
   if (response.status === 409) throw new Error('This reference already belongs to a different saved profile. Create a new profile to save this pairing.');
   if (response.status === 429) throw new Error('Please wait a minute and try again.');
   if (!response.ok) throw new Error('The profile service could not finish this request. Please try again.');

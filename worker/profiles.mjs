@@ -1,5 +1,5 @@
 import {score, instrumentVersion} from '../site/assessment.mjs';
-import {scoreJourney, journeyVersion} from '../site/archetypes.mjs';
+import {scoreJourney, journeyVersion, storyJourneyVersion} from '../site/archetypes.mjs';
 import {buildArchetypeAnalysis, buildProfileAnalysis} from '../site/profile-analysis.mjs';
 import {hash, open, seal, storageKey} from './encryption.mjs';
 import {readJson} from './read-json.mjs';
@@ -25,9 +25,9 @@ function sessionTimes(input, fields) {
 
 function profileInputs(body) {
   const profile = named(body);
-  if (body.consent !== true || body.consentVersion !== 1 || body.journey?.version !== journeyVersion) throw new Error('Missing or unsupported submission');
+  if (body.consent !== true || body.consentVersion !== 1 || ![journeyVersion,storyJourneyVersion].includes(body.journey?.version)) throw new Error('Missing or unsupported submission');
   const bigFive = {...named(body.bigFive), ...sessionTimes(body.bigFive, ['createdAt']), version: instrumentVersion, answers: body.bigFive.answers};
-  const journey = {...named(body.journey), ...sessionTimes(body.journey, ['createdAt','completedAt']), version: journeyVersion, answers: body.journey.answers};
+  const journey = {...named(body.journey), ...sessionTimes(body.journey, ['createdAt','completedAt']), version: body.journey.version, answers: body.journey.answers};
   score(bigFive.answers);
   scoreJourney(journey.answers, journey.version);
   return {...profile, bigFive, journey, consentVersion: 1};

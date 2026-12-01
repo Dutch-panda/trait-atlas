@@ -6,7 +6,7 @@ import {webcrypto, createHash} from 'node:crypto';
 import worker from './index.mjs';
 import {cloudEndpoint} from '../site/config.mjs';
 import {saveProfile, listAdminProfiles, readAdminProfile, deleteAdminProfile} from '../site/profile-cloud.mjs';
-import {journeyVersion} from '../site/archetypes.mjs';
+import {journeyVersion,questions} from '../site/archetypes.mjs';
 
 test('shared profiles archive paired inputs and bilingual reports under admin authorization', async t => {
   const db = new DatabaseSync(':memory:');
@@ -30,7 +30,7 @@ test('shared profiles archive paired inputs and bilingual reports under admin au
   const profile = {
     id: crypto.randomUUID(), name:'My project',
     bigFive:{id: crypto.randomUUID(), name:'بیگ فایو', answers:Array.from({length:300}, (_,i)=>i%5+1), receipt:'private-backup-key'},
-    journey:{id:crypto.randomUUID(), name:'My journey', version:journeyVersion, answers:Array.from({length:24}, (_,i)=>i%3)}
+    journey:{id:crypto.randomUUID(), name:'My journey', version:journeyVersion, answers:Array.from({length:questions.length}, (_,i)=>i%5+1)}
   };
   await assert.rejects(saveProfile(profile,false));
   await assert.rejects(saveProfile({...profile, journey:{...profile.journey,version:'lantern-v1'}},true));
@@ -67,4 +67,11 @@ test('shared profiles archive paired inputs and bilingual reports under admin au
   await deleteAdminProfile(first.id);
   await assert.rejects(readAdminProfile(first.id));
   assert.deepEqual(await listAdminProfiles(),[]);
+  const earlier={...profile,id:crypto.randomUUID(),journey:{...profile.journey,id:crypto.randomUUID(),version:'lantern-v2',answers:Array(24).fill(1)}};
+  await saveProfile(earlier,true);
+  const old=await readAdminProfile(earlier.id);
+  assert.equal(old.journey.version,'lantern-v2');
+  assert.deepEqual(old.journey.answers,earlier.journey.answers);
+  await deleteAdminProfile(earlier.id);
+
 });

@@ -17,7 +17,7 @@ async function renderAnalysis(analysis,identity,kind) {
   const ctx=canvas.getContext('2d');
   ctx.scale(scale,scale);
   const styles={
-    body:{size:11.7,weight:400,color:'#1d352a',step:fa?19:17},
+    body:{size:11.5,weight:400,color:'#1d352a',step:fa?18:16},
     note:{size:9.5,weight:400,color:'#47604e',step:15},
     heading:{size:16,weight:700,color:'#244d3e',step:24},
     title:{size:24,weight:700,color:'#244d3e',step:34}
@@ -105,7 +105,7 @@ async function renderAnalysis(analysis,identity,kind) {
   return pdf.save();
 }
 async function saveAnalysis(model,identity,kind){
-  const label=kind==='archetypes'?(model.lang==='fa'?'مضمون‌های داستان':'Story themes'):(model.lang==='fa'?'مرور ترکیبی':'Combined review');
+  const label=kind==='archetypes'?(model.lang==='fa'?'مضمون‌های کهن‌الگویی':'Archetypal themes'):(model.lang==='fa'?'مرور ترکیبی':'Combined review');
   const bytes=await renderAnalysis(model,identity,label);
   const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
   const anchor=document.createElement('a');
