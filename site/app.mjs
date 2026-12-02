@@ -1,3 +1,5 @@
+import {renderInterests} from './interest-page.mjs'
+import {clearInterests} from './interest-store.mjs'
 import {renderProfile} from './profile.mjs'
 import {renderAdminProfiles} from './profile-admin.mjs'
 import {clearJourneys} from './journey-store.mjs'
@@ -43,7 +45,7 @@ function nameForm(invite='',existing=null){
 }
 function chrome(){
  document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr'
- document.querySelector('nav').innerHTML=[['overview',t('Overview','خانه')],['sessions',t('My sessions','جلسه‌های من')],['assessment',t('Assessment','آزمون')],['reports',t('Results','نتیجه‌ها')],['journey',t('Archetypes','کهن‌الگوها')],['profile',t('My profile','پروفایل من')],['coach',t('Coach','مربی')]].map(([id,label])=>link(id,label,'')).join('')
+ document.querySelector('nav').innerHTML=[['overview',t('Overview','خانه')],['sessions',t('My sessions','جلسه‌های من')],['assessment',t('Assessment','آزمون')],['reports',t('Results','نتیجه‌ها')],['interests',t('Work interests','علاقه‌های کاری')],['journey',t('Archetypes','کهن‌الگوها')],['profile',t('My profile','پروفایل من')],['coach',t('Coach','مربی')]].map(([id,label])=>link(id,label,'')).join('')
  const l=document.querySelector('#language');l.textContent=t('فارسی','English');l.lang=t('fa','en')
  document.querySelector('.skip').textContent=t('Skip to content','رفتن به محتوای اصلی')
  document.querySelector('nav').ariaLabel=t('Workspace','بخش‌های برنامه')
@@ -95,7 +97,7 @@ function results(careers){
  }
  if(!state.name){main.innerHTML=wrap(nameForm('',state));return}
  const m=reportModel(score(state.answers),lang)
- const combinedPrompt='<section class="sheet"><h2>'+t('Use both tests for career and study paths','هر دو آزمون برای مسیر شغلی و تحصیلی')+'</h2><p>'+t('Complete the archetype questionnaire, then choose this Big Five session and that result in My profile. The combined review proposes three paths with job examples and education options.','پرسش‌نامهٔ کهن‌الگوها را کامل کن، بعد در پروفایل من این جلسهٔ پنج عامل و آن نتیجه را انتخاب کن. مرور ترکیبی سه مسیر با نمونهٔ شغل و گزینه‌های تحصیلی پیشنهاد می‌دهد.')+'</p><div class="actions">'+link('profile',t('Build combined suggestions','ساخت پیشنهادهای ترکیبی'),'primary')+link('journey',t('Open archetype questionnaire','باز کردن پرسش‌نامهٔ کهن‌الگوها'))+'</div></section>'
+ const combinedPrompt='<section class="sheet"><h2>'+t('Use both tests for career and study paths','هر دو آزمون برای مسیر شغلی و تحصیلی')+'</h2><p>'+t('Take the O*NET Interest Profiler, save its six scores, then choose this Big Five session and that interest result in My profile. You can also add an archetype result. The combined review proposes three paths with job examples and education options.','پرسش‌نامهٔ علاقهٔ O*NET را انجام بده، شش امتیازش را ذخیره کن و در پروفایل من این جلسهٔ پنج عامل و نتیجهٔ علاقه را انتخاب کن. می‌توانی نتیجهٔ کهن‌الگو را هم اضافه کنی. مرور ترکیبی سه مسیر با نمونهٔ شغل و گزینه‌های تحصیلی پیشنهاد می‌دهد.')+'</p><div class="actions">'+link('profile',t('Build combined suggestions','ساخت پیشنهادهای ترکیبی'),'primary')+link('interests',t('Open work interests','باز کردن علاقه‌های کاری'))+'</div></section>'
 
  const share=state.shared?t('A separate document was saved in your coach’s workspace.','یک گزارش جدا در فضای خصوصی مربی ذخیره شد.'):
  '<form id="shareForm"><p>'+t('Send your answers and session label to the coaching service to create a separate report for the coach who gave you the invitation. Sharing is optional.','اگر بخواهی، پاسخ‌ها و نام جلسه به سامانه فرستاده می‌شوند تا گزارشی جدا برای مربی‌ای که دعوت‌نامه را به تو داده ساخته شود.')+'</p>'+(!state.invite?field('inviteInput',t('Coach invitation link or code','پیوند یا کد دعوت مربی'),'dir="ltr" required autocomplete="off"'):'')+'<label class="check"><input required type="checkbox">'+t('I agree to share this named assessment with my coach.','موافقم نتیجهٔ این جلسه با نام آن برای مربی من فرستاده شود.')+'</label>'+submit(t('Send to my coach','فرستادن برای مربی'))+'</form>'
@@ -125,6 +127,7 @@ function render(){
  else if(hash==='sessions')sessionList()
  else if(hash==='reports'||hash==='careers')results(hash==='careers')
  else if(hash==='new'||hash.startsWith('invite/'))main.innerHTML=wrap(nameForm(activeInvite()))
+ else if(hash==='interests')renderInterests(main,lang)
  else if(hash==='journey')renderJourney(main,lang)
  else if(hash==='profile')renderProfile(main,lang)
  else if(hash==='coach')coach()
@@ -253,7 +256,7 @@ document.addEventListener('click',async e=>{
  case 'guide':modal('<h2>'+t('Field guide','راهنما')+'</h2><p>'+t('The 300 statements measure five broad traits and 30 facets. Reports use averages on a five-point scale. Career groups are starting points for exploring interests and everyday work.','این ۳۰۰ جمله پنج ویژگی کلی و ۳۰ ویژگی جزئی‌تر را می‌سنجند. نمره‌ها میانگین پاسخ‌ها در یک مقیاس پنج‌درجه‌ای هستند. گروه‌های شغلی نقطهٔ شروعی برای بررسی علاقه‌ها و کارهای روزمره‌اند.')+'</p><a href="https://ipip.ori.org/newNEOFacetsKey.htm" target="_blank" rel="noreferrer">'+t('Original IPIP scoring key','روش اصلی امتیازدهی IPIP')+'</a>');break
  case 'privacy':modal('<h2>'+t('Privacy & storage','حریم خصوصی و ذخیره')+'</h2><p>'+t('Drafts stay in this browser. At completion you can save your named form and all answers for the administrator, or keep personal results on your device. An invited coach also gets a report if you submit. A personal encrypted backup is a separate choice. On a shared device, clear your local sessions when finished.','پیش‌نویس‌ها در این مرورگر می‌مانند. در پایان می‌توانی فرم و همهٔ پاسخ‌ها را برای بررسی مدیر ذخیره کنی یا نتیجه را روی دستگاه نگه داری. در صورت ارسال، مربی دعوت‌کننده هم یک گزارش می‌گیرد. نسخهٔ پشتیبان ابری شخصی انتخاب جداگانه‌ای است. اگر دستگاه مشترک است، پس از پایان، جلسه‌های این مرورگر را پاک کن.')+'</p>'+button('clear',t('Clear sessions on this device','پاک کردن جلسه‌های این دستگاه')));break
  case 'clear':modal('<h2>'+t('Clear all local tests and profiles?','همهٔ آزمون‌ها و پروفایل‌های این مرورگر پاک شوند؟')+'</h2><p>'+t('Save any recovery keys you need first. Cloud copies and coach reports have separate delete controls.','اول کلیدهای بازیابی لازم را نگه دار. نسخهٔ ابری و گزارش مربی هر کدام گزینهٔ پاک کردن جدا دارند.')+'</p>'+button('clearYes',t('Erase local sessions and profiles','پاک کردن جلسه‌ها و پروفایل‌های این مرورگر'),'primary'));break
- case 'clearYes':clearSessions();clearJourneys();resetJourneyView();clearProfiles();state=null;dialog.close();go('sessions');break
+ case 'clearYes':clearSessions();clearJourneys();resetJourneyView();clearProfiles();clearInterests();state=null;dialog.close();go('sessions');break
  }
 })
 dialog.addEventListener('close',()=>{document.querySelector('#dialogContent').replaceChildren()})

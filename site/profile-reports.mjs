@@ -1,3 +1,4 @@
+import {buildInterestAnalysis} from './interests.mjs';
 import {buildArchetypeAnalysis,buildProfileAnalysis} from './profile-analysis.mjs';
 import {reportFilename} from './reports.mjs';
 
@@ -105,7 +106,7 @@ async function renderAnalysis(analysis,identity,kind) {
   return pdf.save();
 }
 async function saveAnalysis(model,identity,kind){
-  const label=kind==='archetypes'?(model.lang==='fa'?'مضمون‌های کهن‌الگویی':'Archetypal themes'):(model.lang==='fa'?'مرور ترکیبی':'Combined review');
+  const label=kind==='interests'?(model.lang==='fa'?'علاقه‌های کاری':'Work interests'):kind==='archetypes'?(model.lang==='fa'?'مضمون‌های کهن‌الگویی':'Archetypal themes'):(model.lang==='fa'?'مرور ترکیبی':'Combined review');
   const bytes=await renderAnalysis(model,identity,label);
   const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
   const anchor=document.createElement('a');
@@ -116,7 +117,9 @@ async function saveAnalysis(model,identity,kind){
 export function downloadArchetypeReport(journey,lang='en') {
   return saveAnalysis(buildArchetypeAnalysis(journey,lang),journey,'archetypes');
 }
-export function downloadProfileReport(bigFiveSession,journey,lang='en') {
-  const identity={name:[bigFiveSession.name,journey.name].filter(Boolean).join(' + '),id:[bigFiveSession.id,journey.id].filter(Boolean).join('_')};
-  return saveAnalysis(buildProfileAnalysis(bigFiveSession,journey,lang),identity,'combined');
+export function downloadProfileReport(bigFiveSession,journey,lang='en',interests=null) {
+  const identity={name:[bigFiveSession.name,journey?.name,interests?.name].filter(Boolean).join(' + '),id:[bigFiveSession.id,journey?.id,interests?.id].filter(Boolean).join('_')};
+  return saveAnalysis(buildProfileAnalysis(bigFiveSession,journey,lang,interests),identity,'combined');
 }
+
+export function downloadInterestReport(result,lang='en'){return saveAnalysis(buildInterestAnalysis(result,lang),result,'interests')}

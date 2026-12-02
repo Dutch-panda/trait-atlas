@@ -22,13 +22,14 @@ async function request(route, method, body) {
   if (response.status !== 204) return response.json();
 }
 
-export function saveProfile({id, name, bigFive, journey}, consent) {
+export function saveProfile({id, name, bigFive, journey, interests}, consent) {
   if (consent !== true) return Promise.reject(new Error('Confirm sharing this profile with the administrator before saving.'));
   // Explicit projection prevents draft state, invitation codes and recovery keys from entering a submission.
   return request('profile-submit', 'POST', {
-    id, name, consent, consentVersion: 1,
+    id, name, consent, consentVersion: interests ? 2 : 1,
     bigFive: {id: bigFive.id, name: bigFive.name, createdAt: bigFive.createdAt, answers: bigFive.answers},
-    journey: {id: journey.id, name: journey.name, createdAt: journey.createdAt, completedAt: journey.completedAt, version: journey.version, answers: journey.answers}
+    ...(journey?{journey: {id: journey.id, name: journey.name, createdAt: journey.createdAt, completedAt: journey.completedAt, version: journey.version, answers: journey.answers}}:{}),
+    ...(interests?{interests:{id:interests.id,name:interests.name,version:interests.version,language:interests.language,scores:interests.scores}}:{})
   });
 }
 

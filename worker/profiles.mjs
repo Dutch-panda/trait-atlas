@@ -1,3 +1,4 @@
+import {validateInterest,buildInterestAnalysis} from '../site/interests.mjs';
 import {score, instrumentVersion} from '../site/assessment.mjs';
 import {scoreJourney, journeyVersion, storyJourneyVersion} from '../site/archetypes.mjs';
 import {buildArchetypeAnalysis, buildProfileAnalysis} from '../site/profile-analysis.mjs';
@@ -25,12 +26,18 @@ function sessionTimes(input, fields) {
 
 function profileInputs(body) {
   const profile = named(body);
-  if (body.consent !== true || body.consentVersion !== 1 || ![journeyVersion,storyJourneyVersion].includes(body.journey?.version)) throw new Error('Missing or unsupported submission');
+  if(body.consent!==true||body.consentVersion!==(body.interests?2:1))throw new Error('Missing sharing consent');
   const bigFive = {...named(body.bigFive), ...sessionTimes(body.bigFive, ['createdAt']), version: instrumentVersion, answers: body.bigFive.answers};
-  const journey = {...named(body.journey), ...sessionTimes(body.journey, ['createdAt','completedAt']), version: body.journey.version, answers: body.journey.answers};
   score(bigFive.answers);
-  scoreJourney(journey.answers, journey.version);
-  return {...profile, bigFive, journey, consentVersion: 1};
+  let journey;
+  if(body.journey){
+    if(![journeyVersion,storyJourneyVersion].includes(body.journey.version))throw new Error('Unsupported assessment');
+    journey={...named(body.journey),...sessionTimes(body.journey,['createdAt','completedAt']),version:body.journey.version,answers:body.journey.answers};
+    scoreJourney(journey.answers,journey.version);
+  }
+  const interests=body.interests?validateInterest(body.interests):null;
+  if(!journey&&!interests)throw new Error('Another assessment is required');
+  return {...profile,bigFive,...(journey?{journey}:{}),...(interests?{interests}:{}),consentVersion:body.consentVersion};
 }
 
 async function matchSaved(env, key, reference, fingerprint) {
@@ -50,7 +57,7 @@ export async function handleProfiles(request, env, path, headers, reply) {
     if (!request.headers.get('Content-Type')?.startsWith('application/json')) return reply(415);
     let profile;
     try { profile = profileInputs(await readJson(request)); } catch { return reply(400); }
-    const {id, name, bigFive, journey} = profile;
+    const {id, name, bigFive, journey, interests} = profile;
     const reference = await hash(id);
     const fingerprint = await hash(JSON.stringify(profile));
     const key = await storageKey(env);
@@ -58,7 +65,7 @@ export async function handleProfiles(request, env, path, headers, reply) {
     if (existing !== null) return reply(existing ? 204 : 409);
     const reports = {};
     for (const lang of ['en', 'fa']) {
-      reports[lang] = {archetype: buildArchetypeAnalysis(journey, lang), integrated: buildProfileAnalysis(bigFive, journey, lang)};
+      reports[lang] = {archetype: journey?buildArchetypeAnalysis(journey, lang):null, interests: interests?buildInterestAnalysis(interests,lang):null, integrated: buildProfileAnalysis(bigFive, journey, lang,interests)};
     }
     const createdAt = new Date().toISOString();
     const context = 'profile:' + reference;

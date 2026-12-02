@@ -41,3 +41,13 @@ The combined profile proposes three paths from all eight work groups. For the cu
 Each proposed path includes individual occupation examples, Big Five and archetype evidence, subjects to explore, academic and vocational options, a safe introductory activity, and questions about interest, costs, support and local entry requirements. These are broadly described exploration routes. Actual admission and professional requirements depend on the place and program. Earlier story results keep Big Five ordering until the current questionnaire is completed.
 
 The profile page and its downloadable combined report use the same versioned model. The administrator can open a saved profile and see updated suggestions derived from its original answers. Earlier archived reports remain stored with their original content.
+
+## O*NET work-interest integration
+
+The Work interests route (`#interests`) links to the official English/Spanish O*NET Mini Interest Profiler. Participants complete it there and manually copy their six final RIASEC scores, each 0–20, into a named result here. Trait Atlas labels the source as participant-entered and does not receive or verify individual profiler responses. No assessment items or translations are republished. The Persian interface explains the imported results.
+
+A profile can now pair Big Five with work interests, archetypes, or both. The added interest summary can be downloaded as its own PDF and is included in the combined report and private coach archive. Explicit sharing consent covers the selected answer sets and imported score summary. Earlier two-test profiles remain supported.
+
+With an interest result present, the app compares its six-score pattern against official numeric occupational-interest profiles for the 24 occupations in the app's existing catalog using Pearson correlation. Role ordering uses interest similarity; group ordering averages the two leading roles. Exact ties use the earlier authored Big Five/archetype ranking. Flat interest profiles fall back to that earlier rule. This is an authored, unvalidated shortlist, separate from the complete official O*NET career explorer. No interest scores are imputed from personality traits.
+
+The numeric occupation subset comes from O*NET 31.0 Career Interest Types, USDOL/ETA, licensed CC BY 4.0. Numbers are unchanged; selection, grouping, comparisons and explanations are authored by Trait Atlas. See `site/ONET-NOTICE.md` and the source metadata in `site/onet-occupation-interests.mjs`.

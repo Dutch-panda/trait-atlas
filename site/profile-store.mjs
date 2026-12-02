@@ -5,11 +5,12 @@ export function profiles(){
  if(!profileStorageOK)return memory
  try{const value=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(value)?value:memory}catch{profileStorageOK=false;return memory}
 }
-export function saveProfileSnapshot(name,bigFive,journey){
+export function saveProfileSnapshot(name,bigFive,journey=null,interests=null){
  const profile={
   id:crypto.randomUUID(),name,createdAt:new Date().toISOString(),
   bigFive:{id:bigFive.id,name:bigFive.name,createdAt:bigFive.createdAt,answers:[...bigFive.answers]},
-  journey:{...journey,answers:[...journey.answers]}
+  ...(journey?{journey:{...journey,answers:[...journey.answers]}}:{}),
+  ...(interests?{interests:{...interests,scores:{...interests.scores}}}:{})
  }
  updateProfile(profile)
  return profile

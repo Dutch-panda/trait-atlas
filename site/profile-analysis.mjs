@@ -1,3 +1,4 @@
+import {buildInterestAnalysis,validateInterest} from './interests.mjs';
 import {combinedPaths,recommendationVersion} from './combined-paths.mjs';
 import {score,instrumentVersion} from './assessment.mjs';
 import {reportModel} from './report-model.mjs';
@@ -149,10 +150,11 @@ function buildQuestionnaireAnalysis(journey,lang){
  return {title:t('Your archetype questionnaire report','گزارش پرسش‌نامهٔ کهن‌الگوهای تو'),lang:fa?'fa':'en',version,sections};
 }
 
-export function buildProfileAnalysis(bigFiveSession,journey,lang='en'){
+export function buildProfileAnalysis(bigFiveSession,journey,lang='en',interests=null){
+  if(!journey)return buildInterestProfile(bigFiveSession,interests,lang);
   const {version,ranked,leading,tie,evidence,fa,t,number,name,rating}=journeyDetails(journey,lang);
   const model=reportModel(score(bigFiveSession.answers),lang);
-  const recommendations=combinedPaths(bigFiveSession,journey,lang);
+  const recommendations=combinedPaths(bigFiveSession,journey,lang,interests);
   const comparisons=leading.map(theme=>{
     const [facetKey,enActivity,faActivity]=bridges[theme.id];
     const facet=model.facets.find(f=>f.key===facetKey);
@@ -173,14 +175,16 @@ export function buildProfileAnalysis(bigFiveSession,journey,lang='en'){
   for(const path of recommendations.paths){
     sections.push(section(t('Proposed path · ','مسیر پیشنهادی · ')+path.name,
       t('Big Five evidence · ','شواهد پنج عامل · ')+path.reason,
-      path.archetypeReason,
-      ...path.roles.slice(0,2).map(role=>role.name+' · '+role.task+' '+role.reason+' '+role.link),
+      ...(path.interestReason?[path.interestReason]:[]),
+      ...(path.archetypeReason?[path.archetypeReason]:[]),
+      ...path.roles.slice(0,2).map(role=>role.name+' · '+role.task+' '+role.reason+' '+(role.interestReason||'')+' '+role.link),
       t('Subjects to explore · ','درس‌هایی برای بررسی · ')+path.subjects,
       t('Academic options · ','گزینه‌های دانشگاهی · ')+path.academic,
       t('Practical and vocational options · ','گزینه‌های عملی و فنی · ')+path.vocational,
       t('First activity · ','اولین فعالیت · ')+path.trial,
       path.caution));
   }
+  if(interests)sections.push(...buildInterestAnalysis(interests,lang).sections.slice(0,4));
   sections.push(section(t('Five everyday habits','پنج عادت روزمره'),...model.traits.map(x=>x.name+' · '+number(x.value,2)+t(' / 5. ',' از ۵. ')+x.detail)));
   sections.push(section(rating?t('Your everyday preferences','ترجیح‌های روزمرهٔ تو'):t('What you chose in the garden','آنچه در باغ انتخاب کردی'),...leading.flatMap(theme=>[
     name(theme)+' · '+number(theme.score,rating?2:0)+(rating?t(' / 5. ',' از ۵. '):t(' story points. ',' امتیاز داستانی. '))+(fa?theme.descriptionFa:theme.description),...evidence(theme,1)]),
@@ -223,8 +227,8 @@ export function buildProfileAnalysis(bigFiveSession,journey,lang='en'){
   sections.push(section(t('A week of small experiments','یک هفته آزمایش کوچک'),
     t('Study · '+name(leading[0])+'. '+bridges[leading[0].id][3]+' Keep your work sample and note what held your attention.',
       'مطالعه · '+name(leading[0])+'. '+bridges[leading[0].id][4]+' نمونه‌کارت را نگه دار و بنویس چه چیزی توجهت را نگه داشت.'),
-    t('Professional exploration · '+role.name+'. The Big Five career examples suggest this task: '+role.task+' Compare it with the theme '+name(leading[1])+'. '+bridges[leading[1].id][3]+' After each, write which part you would repeat and what training you would need.',
-      'اکتشاف شغلی · '+role.name+'. از میان نمونه‌های شغلی پنج ویژگی این فعالیت را بررسی کن: '+role.task+' آن را با «'+name(leading[1])+'» مقایسه کن. '+bridges[leading[1].id][4]+' پس از هرکدام بنویس مایلی کدام بخش را تکرار کنی و به چه آموزشی نیاز داری.'),
+    t('Professional exploration · '+role.name+'. The selected career example suggests this task: '+role.task+' Compare it with the theme '+name(leading[1])+'. '+bridges[leading[1].id][3]+' After each, write which part you would repeat and what training you would need.',
+      'اکتشاف شغلی · '+role.name+'. از میان نمونه‌های شغلی انتخاب‌شده این فعالیت را بررسی کن: '+role.task+' آن را با «'+name(leading[1])+'» مقایسه کن. '+bridges[leading[1].id][4]+' پس از هرکدام بنویس مایلی کدام بخش را تکرار کنی و به چه آموزشی نیاز داری.'),
     t('Coach conversation. Bring both samples to a 15-minute check-in. Name one action that matched the report, a counterexample and a change you want to try. Choose a date to review it.',
       'گفت‌وگو با مربی. هر دو نمونه را به یک مرور ۱۵ دقیقه‌ای بیاور. یک فعالیت همسو با گزارش، یک مثال متفاوت و یک تغییر برای آزمایش بعدی بگو. یک تاریخ برای مرور تعیین کن.')));
   sections.push(section(t('How the comparisons were made','مقایسه‌ها چگونه انجام شدند'),
@@ -233,4 +237,33 @@ export function buildProfileAnalysis(bigFiveSession,journey,lang='en'){
     t('These archetype scores and their links to facets have no established predictive validity. Use your interests, feedback on actual work and access to learning opportunities when choosing a next step.',
       'اعتبار پیش‌بینی امتیازهای کهن‌الگویی یا پیوند آن‌ها با زیرمقیاس‌ها تأیید نشده است. برای انتخاب گام بعدی، علاقه، بازخورد دربارهٔ کار واقعی و فرصت‌های یادگیری در دسترس را در نظر بگیر.')));
   return {title,lang:fa?'fa':'en',version,bigFiveVersion:instrumentVersion,recommendationVersion,recommendations,sections};
+}
+
+function buildInterestProfile(bigFiveSession,interests,lang){
+ validateInterest(interests);
+ const fa=lang==='fa',t=(en,fa)=>lang==='fa'?fa:en;
+ const model=reportModel(score(bigFiveSession.answers),lang);
+ const recommendations=combinedPaths(bigFiveSession,null,lang,interests);
+ const interest=buildInterestAnalysis(interests,lang);
+ const sections=[section(t('Your personality and work interests','شخصیت و علاقه‌های کاری تو'),
+  t('Big Five session: ','جلسهٔ پنج عامل: ')+(bigFiveSession.name||'')+' · '+(bigFiveSession.id||''),
+  t('Imported interest result: ','نتیجهٔ علاقهٔ واردشده: ')+interests.name+' · '+interests.id,
+  t('Interests help identify activities to explore. Big Five scores add questions about pace, social contact, structure and support. This report uses both views without turning them into a single personality score.',
+   'علاقه‌ها به پیدا کردن فعالیت‌های قابل بررسی کمک می‌کنند. پنج عامل پرسش‌هایی دربارهٔ سرعت کار، ارتباط با دیگران، ساختار و حمایت اضافه می‌کند. این گزارش از هر دو نگاه استفاده می‌کند و آن‌ها را به یک امتیاز شخصیت تبدیل نمی‌کند.')),
+  ...interest.sections.slice(0,4),
+  section(t('Career and education paths to explore','مسیرهای شغلی و تحصیلی برای بررسی'),recommendations.method,...(recommendations.tie?[recommendations.tie]:[]))];
+ for(const path of recommendations.paths)sections.push(section(t('Proposed path · ','مسیر پیشنهادی · ')+path.name,
+  path.interestReason,
+  t('Big Five evidence · ','شواهد پنج عامل · ')+path.reason,
+  ...path.roles.slice(0,2).map(role=>role.name+' · '+role.task+' '+role.reason+' '+(role.interestReason||'')+' '+role.link),
+  t('Subjects to explore · ','درس‌هایی برای بررسی · ')+path.subjects,
+  t('Academic options · ','گزینه‌های دانشگاهی · ')+path.academic,
+  t('Practical and vocational options · ','گزینه‌های عملی و فنی · ')+path.vocational,
+  t('First activity · ','اولین فعالیت · ')+path.trial,path.caution));
+ sections.push(section(t('Working conditions to discuss','شرایط کاری برای گفت‌وگو'),...model.traits.map(trait=>trait.name+' · '+trait.value.toFixed(2)+'/5. '+trait.detail)));
+ sections.push(section(t('Next coaching conversation','گفت‌وگوی بعدی با مربی'),
+  t('Pick one activity you want to try and one working condition you would want to adjust. Try a small sample, record what you enjoyed and what was difficult, then discuss the evidence with a teacher or coach.',
+   'یک فعالیت برای امتحان کردن و یک شرط کاری که دوست داری تغییر بدهی انتخاب کن. نمونه‌ای کوچک را امتحان کن، چیزهای لذت‌بخش و دشوار را بنویس و بعد با معلم یا مربی دربارهٔ شواهد گفت‌وگو کن.'),
+  t('The shortlist covers the app’s 24 example occupations. Explore the full official career list as well: ','فهرست برنامه ۲۴ شغل نمونه را پوشش می‌دهد. فهرست کامل رسمی را هم بررسی کن: ')+'https://onetinterestprofiler.org/'));
+ return {title:t('Your career and education review','مرور مسیرهای شغلی و تحصیلی تو'),lang:fa?'fa':'en',recommendationVersion,recommendations,sections};
 }

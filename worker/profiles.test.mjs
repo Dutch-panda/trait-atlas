@@ -1,3 +1,4 @@
+import {interestVersion} from '../site/interests.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -73,5 +74,15 @@ test('shared profiles archive paired inputs and bilingual reports under admin au
   assert.equal(old.journey.version,'lantern-v2');
   assert.deepEqual(old.journey.answers,earlier.journey.answers);
   await deleteAdminProfile(earlier.id);
+  const interested={id:crypto.randomUUID(),name:'Personality and interests',bigFive:profile.bigFive,interests:{id:crypto.randomUUID(),name:'Mini-IP',version:interestVersion,language:'en',scores:{R:0,I:20,A:10,S:5,E:4,C:8}}};
+  await saveProfile(interested,true);
+  const imported=await readAdminProfile(interested.id);
+  assert.deepEqual(imported.interests,interested.interests);
+  assert.equal(imported.journey,undefined);
+  assert.equal(imported.reports.en.archetype,null);
+  assert.ok(imported.reports.fa.interests.sections.length);
+  assert.equal(imported.reports.en.integrated.recommendations.paths.length,3);
+  await deleteAdminProfile(interested.id);
+
 
 });
