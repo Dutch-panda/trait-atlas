@@ -145,10 +145,10 @@ function roleMatch(role, scores, fa) {
       ? ' نمرهٔ '+label(uncertain)+' نزدیک میانه است. علاقه به «'+preference(uncertain)+'» را با یک نمونهٔ عملی بسنجید.'
       : ' Your score for '+label(uncertain)+' is near the midpoint. Try a task involving '+preference(uncertain)+' to see how it feels.';
   }
-  return {name:role.names[fa ? 1 : 0], task:role.tasks[fa ? 1 : 0], reason, link:'https://www.onetonline.org/link/summary/'+role.code, rank};
+  return {id:role.code,name:role.names[fa ? 1 : 0], task:role.tasks[fa ? 1 : 0], reason, link:'https://www.onetonline.org/link/summary/'+role.code, rank};
 }
 
-export function careerMatches(scores, lang = 'en') {
+export function careerMatches(scores, lang = 'en', limit = 3) {
   const fa = lang === 'fa';
   return groups.map(group => {
     const roles = group.roles.map(role => roleMatch(role, scores, fa)).sort((a,b) => b.rank-a.rank);
@@ -166,7 +166,7 @@ export function careerMatches(scores, lang = 'en') {
       reason = fa ? 'این گروه را برای مقایسه در نظر بگیرید. ترجیح‌های شما در مجموع هم‌خوانی روشنی نشان نمی‌دهند. فعالیتی را پیدا کنید که واقعاً مایلید امتحان کنید.'
         : 'Use this group as a comparison. The combined scores give little evidence of a preference, so look for a task you would genuinely like to try.';
     }
-    return {name:group.name[fa ? 1 : 0], jobs:roles.map(role=>role.name), reason,
+    return {key:group.name[0],name:group.name[fa ? 1 : 0], jobs:roles.map(role=>role.name), reason,
       experiment:group.experiment[fa ? 1 : 0], roles, link:first.link, rank, strength:rank};
-  }).sort((a,b) => b.rank-a.rank).slice(0,3);
+  }).sort((a,b) => b.rank-a.rank).slice(0,limit);
 }

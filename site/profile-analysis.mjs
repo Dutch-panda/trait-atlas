@@ -1,3 +1,4 @@
+import {combinedPaths,recommendationVersion} from './combined-paths.mjs';
 import {score,instrumentVersion} from './assessment.mjs';
 import {reportModel} from './report-model.mjs';
 import {getJourneyModel,journeyVersion,storyJourneyVersion,legacyJourneyVersion,frameworkSource,scoreJourney} from './archetypes.mjs';
@@ -151,6 +152,7 @@ function buildQuestionnaireAnalysis(journey,lang){
 export function buildProfileAnalysis(bigFiveSession,journey,lang='en'){
   const {version,ranked,leading,tie,evidence,fa,t,number,name,rating}=journeyDetails(journey,lang);
   const model=reportModel(score(bigFiveSession.answers),lang);
+  const recommendations=combinedPaths(bigFiveSession,journey,lang);
   const comparisons=leading.map(theme=>{
     const [facetKey,enActivity,faActivity]=bridges[theme.id];
     const facet=model.facets.find(f=>f.key===facetKey);
@@ -163,6 +165,22 @@ export function buildProfileAnalysis(bigFiveSession,journey,lang='en'){
     t('Big Five session: '+(bigFiveSession.name||'—')+' · '+(bigFiveSession.id||'—'), 'جلسهٔ پنج ویژگی: '+(bigFiveSession.name||'—')+' · '+(bigFiveSession.id||'—')),
     t('Archetype session: '+(journey.name||'—')+' · '+(journey.id||'—'), 'آزمون کهن‌الگوها: '+(journey.name||'—')+' · '+(journey.id||'—')),
     tie)];
+  sections.push(section(t('Career and education paths to explore','مسیرهای شغلی و تحصیلی برای بررسی'),
+    recommendations.method,
+    ...(recommendations.tie?[recommendations.tie]:[]),
+    t('These are options to investigate. Compare them with your interests and actual work samples before choosing subjects or training. Academic and practical routes can lead to different roles within each group.',
+      'این‌ها گزینه‌هایی برای بررسی هستند. پیش از انتخاب درس یا آموزش، آن‌ها را با علاقه‌ها و نمونه‌کار واقعی خودت مقایسه کن. مسیرهای دانشگاهی و عملی ممکن است به نقش‌های متفاوتی در هر گروه برسند.')));
+  for(const path of recommendations.paths){
+    sections.push(section(t('Proposed path · ','مسیر پیشنهادی · ')+path.name,
+      t('Big Five evidence · ','شواهد پنج عامل · ')+path.reason,
+      path.archetypeReason,
+      ...path.roles.slice(0,2).map(role=>role.name+' · '+role.task+' '+role.reason+' '+role.link),
+      t('Subjects to explore · ','درس‌هایی برای بررسی · ')+path.subjects,
+      t('Academic options · ','گزینه‌های دانشگاهی · ')+path.academic,
+      t('Practical and vocational options · ','گزینه‌های عملی و فنی · ')+path.vocational,
+      t('First activity · ','اولین فعالیت · ')+path.trial,
+      path.caution));
+  }
   sections.push(section(t('Five everyday habits','پنج عادت روزمره'),...model.traits.map(x=>x.name+' · '+number(x.value,2)+t(' / 5. ',' از ۵. ')+x.detail)));
   sections.push(section(rating?t('Your everyday preferences','ترجیح‌های روزمرهٔ تو'):t('What you chose in the garden','آنچه در باغ انتخاب کردی'),...leading.flatMap(theme=>[
     name(theme)+' · '+number(theme.score,rating?2:0)+(rating?t(' / 5. ',' از ۵. '):t(' story points. ',' امتیاز داستانی. '))+(fa?theme.descriptionFa:theme.description),...evidence(theme,1)]),
@@ -201,18 +219,7 @@ export function buildProfileAnalysis(bigFiveSession,journey,lang='en'){
       'آزمایش دوم · '+name(leading[1])+'. '+bridges[leading[1].id][4]),
     t('Answer the question without looking at your notes after each attempt. Compare accuracy, the effort it took to begin, and whether you wanted to keep going. Which detail of your Big Five profile would you revise after seeing the work?',
       'بعد از هر تلاش، بدون نگاه به یادداشت‌هایت به سؤال پاسخ بده. درستی پاسخ، زحمت شروع و تمایل به ادامه دادن را مقایسه کن. با دیدن نتیجه، کدام بخش توصیف پنج ویژگی را تغییر می‌دهی؟')));
-  for(const [i,cluster] of model.clusters.entries()){
-    const theme=leading[i];
-    const roles=cluster.roles.slice(0,2);
-    sections.push(section(t('Career comparison · ','مقایسهٔ شغلی · ')+cluster.name,
-      t('These roles come from matching work activities to Big Five facets and domains. Your archetype theme '+name(theme)+' supplies a reflection question. It does not change the ranking.',
-        'این شغل‌ها با مقایسهٔ فعالیت‌های کاری با زیرمقیاس‌ها و ویژگی‌های پنج‌گانه پیشنهاد شده‌اند. مضمون کهن‌الگویی «'+name(theme)+'» یک پرسش تأملی اضافه می‌کند و ترتیب پیشنهادها را تغییر نمی‌دهد.'),
-      ...roles.map(role=>role.name+' · '+role.task+' '+role.reason+' '+role.link),
-      t('Try the difference · '+cluster.experiment+' Ask which daily task you would want to do again, and which working conditions or skills made the other role less appealing.',
-        'تفاوت را بیازما · '+cluster.experiment+' بپرس مایلی کدام کار روزمره را دوباره انجام دهی و کدام شرایط کاری یا مهارت‌ها باعث شد شغل دیگر کمتر جذاب باشد.'),
-      t('Question from '+name(theme)+' · '+theme.prompt,'پرسشی از «'+name(theme)+'» · '+theme.promptFa)));
-  }
-  const role=model.clusters[0].roles[0];
+  const role=recommendations.paths[0].roles[0];
   sections.push(section(t('A week of small experiments','یک هفته آزمایش کوچک'),
     t('Study · '+name(leading[0])+'. '+bridges[leading[0].id][3]+' Keep your work sample and note what held your attention.',
       'مطالعه · '+name(leading[0])+'. '+bridges[leading[0].id][4]+' نمونه‌کارت را نگه دار و بنویس چه چیزی توجهت را نگه داشت.'),
@@ -225,5 +232,5 @@ export function buildProfileAnalysis(bigFiveSession,journey,lang='en'){
       'هر یک از سه مضمون نمایش‌داده‌شده از راه یک فعالیت پیشنهادی به یک زیرمقیاس پیوند خورده است. میانگین ۳٫۵ و بالاتر پرسش هم‌جهتی، ۲٫۵ و پایین‌تر پرسش تفاوت و مقدارهای بین آن دو پرسش وابسته به شرایط ایجاد می‌کند. این مرزها برای نظم دادن به گفت‌وگو انتخاب شده‌اند و هنجار جمعیتی نیستند. امتیازهای کهن‌الگویی برابر می‌توانند به همان اندازه موضوع مقایسه باشند.'),
     t('These archetype scores and their links to facets have no established predictive validity. Use your interests, feedback on actual work and access to learning opportunities when choosing a next step.',
       'اعتبار پیش‌بینی امتیازهای کهن‌الگویی یا پیوند آن‌ها با زیرمقیاس‌ها تأیید نشده است. برای انتخاب گام بعدی، علاقه، بازخورد دربارهٔ کار واقعی و فرصت‌های یادگیری در دسترس را در نظر بگیر.')));
-  return {title,lang:fa?'fa':'en',version,bigFiveVersion:instrumentVersion,sections};
+  return {title,lang:fa?'fa':'en',version,bigFiveVersion:instrumentVersion,recommendationVersion,recommendations,sections};
 }

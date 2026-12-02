@@ -33,3 +33,11 @@ The current questionnaire is version `archetypes-v3`. Earlier six-theme and twel
 Under **My profile**, select a named Big Five result and a named archetype result belonging to the same person. The named snapshot offers separate Big Five and archetype PDFs and a combined coaching PDF. The combined report uses the correct method for each result version and explores learning activities, work examples and coaching questions. Low questionnaire averages are identified explicitly. Theme-to-facet comparisons require a questionnaire theme average of at least 3.5.
 
 An explicit sharing choice sends the paired original answers and bilingual reports to encrypted Cloudflare D1 storage. After GitHub sign-in approval, the administrator uses **Coach → Open saved profiles** to inspect the original answers, read reports, download PDFs or delete the archived profile.
+
+## Combined career and education suggestions
+
+The combined profile proposes three paths from all eight work groups. For the current everyday archetype questionnaire, the authored ordering rule combines 80% of the existing Big Five task-preference score and 20% of the mean centered ratings of three related archetype themes. All twelve archetypes participate across the candidate groups. The weights and theme-to-task links have no predictive validation and do not represent an occupation-fit percentage. Ties are disclosed.
+
+Each proposed path includes individual occupation examples, Big Five and archetype evidence, subjects to explore, academic and vocational options, a safe introductory activity, and questions about interest, costs, support and local entry requirements. These are broadly described exploration routes. Actual admission and professional requirements depend on the place and program. Earlier story results keep Big Five ordering until the current questionnaire is completed.
+
+The profile page and its downloadable combined report use the same versioned model. The administrator can open a saved profile and see updated suggestions derived from its original answers. Earlier archived reports remain stored with their original content.
