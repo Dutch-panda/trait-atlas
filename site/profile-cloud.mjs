@@ -29,7 +29,7 @@ export function saveProfile({id, name, bigFive, journey, interests}, consent) {
     id, name, consent, consentVersion: interests ? 2 : 1,
     bigFive: {id: bigFive.id, name: bigFive.name, createdAt: bigFive.createdAt, answers: bigFive.answers},
     ...(journey?{journey: {id: journey.id, name: journey.name, createdAt: journey.createdAt, completedAt: journey.completedAt, version: journey.version, answers: journey.answers}}:{}),
-    ...(interests?{interests:{id:interests.id,name:interests.name,version:interests.version,language:interests.language,scores:interests.scores}}:{})
+    ...(interests?{interests:{id:interests.id,name:interests.name,version:interests.version,language:interests.language,scores:interests.scores,...(interests.answers?{answers:interests.answers}:{})}}:{})
   });
 }
 

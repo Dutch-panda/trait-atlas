@@ -1,3 +1,4 @@
+import {nativeInterestVersion,scoreInterestAnswers,interestQuestions} from './interest-questions.mjs'
 export const interestVersion='onet-mini-ip-30-manual-v1'
 export const officialProfiler='https://onetinterestprofiler.org/'
 export const interestManual='https://www.onetcenter.org/reports/IP_Manual.html'
@@ -10,10 +11,12 @@ export const interestTypes=[
  ['C','Conventional','ساختاریافته','Organising records, details, numbers and procedures.','سامان‌دهی اسناد، جزئیات، عددها و روش‌های کار.']
 ].map(([id,en,fa,description,descriptionFa])=>({id,en,fa,description,descriptionFa}))
 export function validateInterest(value){
- if(!value||value.version!==interestVersion||typeof value.name!=='string'||!value.name.trim()||value.name.length>120||/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(value.name)||typeof value.id!=='string'||!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(value.id))throw new Error('Check the named interest result.')
+ if(!value||![interestVersion,nativeInterestVersion].includes(value.version)||typeof value.name!=='string'||!value.name.trim()||value.name.length>120||/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(value.name)||typeof value.id!=='string'||!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(value.id))throw new Error('Check the named interest result.')
  if(!['en','es'].includes(value.language))throw new Error('Select the official assessment language.')
  if(!value.scores||interestTypes.some(({id})=>!Number.isInteger(value.scores[id])||value.scores[id]<0||value.scores[id]>20))throw new Error('Enter all six Mini-IP scores, from 0 to 20.')
- return {id:value.id.toLowerCase(),name:value.name.trim(),version:interestVersion,language:value.language,scores:Object.fromEntries(interestTypes.map(({id})=>[id,value.scores[id]]))}
+ const native=value.version===nativeInterestVersion
+ if(native){if(value.language!=='en')throw new Error('Native assessment language must be English.');const computed=scoreInterestAnswers(value.answers);if(interestTypes.some(({id})=>computed[id]!==value.scores[id]))throw new Error('Scores do not match answers.')}
+ return {...(native?{answers:[...value.answers]}:{}),id:value.id.toLowerCase(),name:value.name.trim(),version:value.version,language:value.language,scores:Object.fromEntries(interestTypes.map(({id})=>[id,value.scores[id]]))}
 }
 export function interestSummary(value,lang='en'){
  const result=validateInterest(value)
@@ -26,7 +29,7 @@ export function buildInterestAnalysis(value,lang='en'){
  const name=type=>fa?type.fa:type.en
  const sections=[
   {title:t('Where these scores came from','این امتیازها از کجا آمده‌اند'),paragraphs:[
-   t('These six scores were copied by the participant from the official 30-question O*NET® Mini Interest Profiler. Trait Atlas has not received or independently checked the original responses. Each imported scale ranges from 0 to 20.',
+   result.version===nativeInterestVersion?t('These scores were calculated from the 30 answers completed in Trait Atlas. Each scale ranges from 0 to 20. The original English O*NET® Mini Interest Profiler questions and scoring are used.','این امتیازها از ۳۰ پاسخ ثبت‌شده در اطلس ویژگی‌ها محاسبه شده‌اند. هر مقیاس از ۰ تا ۲۰ است. سؤال‌های اصلی انگلیسی و روش امتیازدهی O*NET® Mini Interest Profiler استفاده شده‌اند.'):t('These six scores were copied by the participant from the official 30-question O*NET® Mini Interest Profiler. Trait Atlas has not received or independently checked the original responses. Each imported scale ranges from 0 to 20.',
     'این شش امتیاز را شرکت‌کننده از نتیجهٔ رسمی پرسش‌نامهٔ ۳۰ سؤالی O*NET® Mini Interest Profiler وارد کرده است. اطلس ویژگی‌ها پاسخ‌های اصلی را دریافت یا مستقلاً بررسی نکرده است. هر امتیاز واردشده از ۰ تا ۲۰ است.'),
    t('Assessment language: ','زبان آزمون: ')+(result.language==='es'?t('Spanish','اسپانیایی'):t('English','انگلیسی'))
   ]},
@@ -49,5 +52,6 @@ export function buildInterestAnalysis(value,lang='en'){
    t('The official assessment is offered in English and Spanish. Persian guidance here describes the imported result; it is not an official Persian version of the assessment.','آزمون رسمی به انگلیسی و اسپانیایی ارائه می‌شود. راهنمای فارسی اینجا نتیجهٔ واردشده را توضیح می‌دهد و نسخهٔ رسمی فارسی آزمون نیست.')
   ]}
  ]
- return {title:t('Your O*NET® work-interest report','گزارش علاقه‌های کاری O*NET® تو'),lang:fa?'fa':'en',version:interestVersion,sections}
+ if(result.answers)sections.push({title:t('Your saved responses','پاسخ‌های ذخیره‌شدهٔ تو'),paragraphs:interestQuestions.map((q,i)=>q.id+'. '+q.text+' — '+['Strongly Dislike','Dislike','Unsure','Like','Strongly Like'][result.answers[i]-1]+' ('+result.answers[i]+'/5)')})
+ return {title:t('Your O*NET® work-interest report','گزارش علاقه‌های کاری O*NET® تو'),lang:fa?'fa':'en',version:result.version,sections}
 }

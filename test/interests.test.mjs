@@ -32,3 +32,21 @@ test('official occupation vectors have all six values, and can change the shortl
  assert.ok(report.sections.some(s=>s.title==='Using this with the Big Five'))
  assert.equal(report.recommendations.paths.length,3)
 })
+
+import {nativeInterestVersion,interestQuestions,scoreInterestAnswers} from '../site/interest-questions.mjs'
+test('native Mini-IP preserves all answers and rejects scores inconsistent with answers',()=>{
+ assert.equal(interestQuestions.length,30)
+ assert.equal(interestQuestions[0].text,'Build kitchen cabinets')
+ assert.equal(interestQuestions[29].text,'Stamp, sort, and distribute mail for an organization')
+ const answers=Array.from({length:30},(_,i)=>i%6===0?5:1)
+ const scores=scoreInterestAnswers(answers)
+ assert.deepEqual(scores,{R:20,I:0,A:0,S:0,E:0,C:0})
+ const native={...result(scores),version:nativeInterestVersion,answers}
+ assert.deepEqual(validateInterest(native).answers,answers)
+ assert.throws(()=>validateInterest({...native,scores:{...scores,R:19}}))
+ assert.throws(()=>validateInterest({...native,language:'fa'}))
+ assert.throws(()=>scoreInterestAnswers(answers.slice(1)))
+ assert.throws(()=>scoreInterestAnswers(Array(30).fill(0)))
+ const analysis=buildInterestAnalysis(native,'fa')
+ assert.ok(analysis.sections.at(-1).paragraphs[0].includes('Strongly Like'))
+})

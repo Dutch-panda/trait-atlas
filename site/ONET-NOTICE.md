@@ -1,6 +1,10 @@
 # O*NET sources
 
-The official assessment is linked at https://onetinterestprofiler.org/ and runs on its own website. Trait Atlas does not republish the assessment's questions or a translation. Its developer integration options are described at https://services.onetcenter.org/ip and its assessment-tool licenses at https://www.onetcenter.org/license_tools.html.
+Trait Atlas integrates the original English 30-item O*NET® Mini Interest Profiler content under the O*NET Tools Developer License https://www.onetcenter.org/license_toolsdev.html. Source https://onetinterestprofiler.org/ (Mini-IP Version 2.0, accessed December 2, 2026). Questions retain their original wording and order. Five response values are mapped to 0–4 and summed across five items per RIASEC scale (0–20). Software integration adds named results, storage, and downloadable reports. It does not alter the assessment content or scoring.
+
+This application includes information from the O*NET Career Exploration Tools by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). O*NET® is a trademark of USDOL/ETA. No affiliation or endorsement is implied. Tool content is provided as-is without warranties. Original materials and license notices remain available at https://www.onetcenter.org/license_tools.html.
+
+Persian translations of the assessment are not distributed in the public site. A draft for expert review is maintained outside the published site directory. Content adaptations require a validation study before introduction under section 3(b) of the Developer License. Persian reports and surrounding interface text are Trait Atlas content.
 
 The file onet-occupation-interests.mjs includes unmodified numeric values selected from the O*NET 31.0 Database, Career Interest Types, Scale OI, by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA).
 

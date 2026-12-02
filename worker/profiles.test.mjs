@@ -1,3 +1,4 @@
+import {nativeInterestVersion,scoreInterestAnswers} from '../site/interest-questions.mjs';
 import {interestVersion} from '../site/interests.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,6 +84,13 @@ test('shared profiles archive paired inputs and bilingual reports under admin au
   assert.ok(imported.reports.fa.interests.sections.length);
   assert.equal(imported.reports.en.integrated.recommendations.paths.length,3);
   await deleteAdminProfile(interested.id);
+  const answers=Array(30).fill(4);
+  const native={...interested,id:crypto.randomUUID(),interests:{...interested.interests,id:crypto.randomUUID(),version:nativeInterestVersion,answers,scores:scoreInterestAnswers(answers)}};
+  await saveProfile(native,true);
+  const storedNative=await readAdminProfile(native.id);
+  assert.deepEqual(storedNative.interests.answers,answers);
+  assert.equal(storedNative.reports.fa.interests.sections.at(-1).paragraphs.length,30);
+  await deleteAdminProfile(native.id);
 
 
 });
