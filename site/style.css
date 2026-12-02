@@ -21,3 +21,5 @@ html[lang=fa] :is(h2,h3){font-weight:550;line-height:1.55}
 .formfield select{font:inherit;width:100%;min-width:0;padding:10px;border:1px solid #8c9b8d;background:#fffef9;border-radius:6px;color:inherit}.scene-context{background:#e6edde;padding:16px;border-radius:10px;color:#314f3b}.quest-board li{min-width:0}.quest-board button{padding:0}.sheet ol{padding-inline-start:24px}.sheet li{margin-block:12px}
 #nativeInterestForm fieldset{min-width:0;margin:24px 0;padding:16px;border:1px solid var(--line);border-radius:10px}#nativeInterestForm legend{max-width:100%;white-space:normal;overflow-wrap:anywhere;font-weight:600;padding:0 6px}#nativeInterestForm .check{padding:7px 0;cursor:pointer}#nativeInterestForm input[type=radio]{accent-color:var(--green);width:20px;height:20px;flex-shrink:0}
 .bar nav{min-width:0;max-width:100%}.sheet p{overflow-wrap:anywhere}
+
+.translation-review summary{cursor:pointer;font-weight:600}.translation-review h2,.translation-review h3{margin-block:20px 12px}.translation-items{padding-inline-start:28px}.translation-items li{padding:16px 8px;border-bottom:1px solid var(--line)}.translation-items p+p{margin-top:8px}
