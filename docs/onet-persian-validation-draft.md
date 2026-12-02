@@ -1,6 +1,6 @@
 # Persian Mini-IP translation — review draft
 
-Not validated. A read-only bilingual wording preview is available on the website for translation review. This is preparatory material, not an assessment ready for administration. Do not use these translations to generate O*NET scores before the required validation study.
+Not validated. A bilingual wording/usability pilot is available on the website with participant-controlled response export. Pilot responses are not scored or used for career interpretation. This is preparatory material, not an assessment ready for administration. Do not use these translations to generate O*NET scores before the required validation study.
 
 Source: O*NET Career Exploration Tools, USDOL/ETA. O*NET Tools Developer License https://www.onetcenter.org/license_toolsdev.html. O*NET® is a trademark of USDOL/ETA. Trait Atlas has translated this content. USDOL/ETA has not approved, endorsed, or tested these modifications.
 

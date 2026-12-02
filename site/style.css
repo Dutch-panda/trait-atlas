@@ -23,3 +23,5 @@ html[lang=fa] :is(h2,h3){font-weight:550;line-height:1.55}
 .bar nav{min-width:0;max-width:100%}.sheet p{overflow-wrap:anywhere}
 
 .translation-review summary{cursor:pointer;font-weight:600}.translation-review h2,.translation-review h3{margin-block:20px 12px}.translation-items{padding-inline-start:28px}.translation-items li{padding:16px 8px;border-bottom:1px solid var(--line)}.translation-items p+p{margin-top:8px}
+
+.pilot-question{min-width:0;border:1px solid var(--line);border-radius:10px;padding:16px;margin:24px 0}.pilot-question legend{max-width:100%;overflow-wrap:anywhere;padding:0 6px;font-weight:600}.pilot-question .check{padding:8px 0;cursor:pointer}.pilot-question input{width:20px;height:20px;flex-shrink:0;accent-color:var(--green)}.pilot-question details{margin:8px 0 16px}.translation-review textarea{max-width:100%}

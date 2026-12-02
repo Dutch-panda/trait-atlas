@@ -33,13 +33,33 @@ const translations=[
 ]
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 export function translationReview(){
- return `<details class="sheet translation-review" id="persianTranslationReview" lang="fa" dir="rtl"><summary>پیش‌نمایش ترجمهٔ فارسی برای بررسی</summary>
- <h2>ترجمهٔ پیشنهادی پرسش‌نامهٔ علاقه‌های کاری</h2>
- <p><strong>پیش‌نویس برای بررسی متن — هنوز اعتبارسنجی نشده است.</strong> این بخش فقط برای خواندن و بررسی ترجمه است. از آن امتیاز، نتیجه یا پیشنهاد شغلی تولید نمی‌شود.</p>
+ return `<section class="sheet translation-review" id="persianTranslationReview" lang="fa" dir="rtl"><p><strong>نسخهٔ آزمایشی — ترجمه هنوز اعتبارسنجی نشده است.</strong></p>
+ <h2>پرسش‌نامهٔ آزمایشی علاقه‌های کاری</h2>
+ <p>این نسخه برای بررسی روان بودن ترجمه و تجربهٔ پاسخ‌گویی است. می‌توانی پاسخ بدهی و پاسخ‌هایت را برای بررسی دریافت کنی. این پاسخ‌ها امتیاز رسمی یا پیشنهاد شغلی تولید نمی‌کنند و به پروفایل حرفه‌ای اضافه نمی‌شوند.</p><p>پاسخ‌ها به سرور فرستاده نمی‌شوند. فایل خروجی را فقط اگر خودت خواستی با مسئول بررسی به اشتراک بگذار. نام و اطلاعات تماس لازم نیست.</p>
  <h3>راهنمای پیشنهادی</h3><p>تصور کن این فعالیت‌ها بخشی از شغلت باشند. هر مورد را با دقت بخوان و خودت را در حال انجام آن تصور کن. فکر کن چقدر دوست داری آن فعالیت را انجام بدهی. به میزان تحصیلات لازم یا درآمد آن فکر نکن؛ بعداً به این موضوع‌ها می‌پردازیم. پاسخ درست یا غلطی وجود ندارد.</p>
  <details><summary>متن اصلی راهنما به انگلیسی</summary><div lang="en" dir="ltr"><p>Think about how much you’d like to do various activities if they were part of your job.</p><p>Read each one carefully and try to picture yourself doing that activity.</p><p>Decide how much you’d like to do the activity.</p><p>Do not think about the amount of education needed or how much money you’ll make (that will come later).</p><p>There are no right or wrong answers!</p></div></details>
- <h3>گزینه‌های پیشنهادی پاسخ</h3><ul>${[['اصلاً دوست ندارم','Strongly Dislike'],['دوست ندارم','Dislike'],['مطمئن نیستم','Unsure'],['دوست دارم','Like'],['خیلی دوست دارم','Strongly Like']].map(([fa,en])=>`<li>${fa} · <bdi lang="en">${en}</bdi></li>`).join('')}</ul>
- <p>برای پیشنهاد اصلاح، شمارهٔ سؤال و عبارت پیشنهادی خودت را یادداشت کن. متن انگلیسی زیر هر مورد آمده تا مقایسه آسان باشد.</p>
- <ol class="translation-items">${translations.map((fa,i)=>`<li><p>${esc(fa)}</p><p class="small" lang="en" dir="ltr">${esc(interestQuestions[i].text)}</p></li>`).join('')}</ol>
- <p class="small">اطلس ویژگی‌ها این متن را ترجمه کرده است. وزارت کار آمریکا این ترجمه را تأیید، پشتیبانی یا آزمایش نکرده است. این پیش‌نمایش نسخهٔ رسمی فارسی آزمون نیست.</p><p class="small" lang="en" dir="ltr">This page includes information from the O*NET Career Exploration Tools by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the <a href="https://www.onetcenter.org/license_toolsdev.html">O*NET Tools Developer License</a>. O*NET® is a trademark of USDOL/ETA. Trait Atlas has translated this content. USDOL/ETA has not approved, endorsed, or tested these modifications. Source: <a href="https://onetinterestprofiler.org/">O*NET® Interest Profiler</a>. <a href="./ONET-NOTICE.md">Modifications and disclaimers</a>.</p></details>`
+ <p>برای هر فعالیت یک گزینه انتخاب کن. اگر جمله‌ای روشن نیست، می‌توانی متن انگلیسی همان سؤال را باز کنی و شمارهٔ آن را در بخش بازخورد بنویسی.</p>
+ <form id="persianPilotForm"><p id="pilotProgress" role="status">۰ از ۳۰ پاسخ داده شده</p>
+ ${translations.map((fa,i)=>`<fieldset class="pilot-question"><legend>${i+1}. ${esc(fa)}</legend><details><summary>نمایش متن انگلیسی</summary><p lang="en" dir="ltr">${esc(interestQuestions[i].text)}</p></details>${['اصلاً دوست ندارم','دوست ندارم','مطمئن نیستم','دوست دارم','خیلی دوست دارم'].map((label,j)=>`<label class="check"><input type="radio" name="pilot${i+1}" value="${j+1}" required>${label}</label>`).join('')}</fieldset>`).join('')}
+ <label class="formfield">کدام سؤال‌ها نامفهوم بودند؟ چه تغییری پیشنهاد می‌کنی؟ (اختیاری)<textarea name="feedback" maxlength="2000" rows="4" placeholder="شمارهٔ سؤال و پیشنهادت را بنویس. نام یا اطلاعات تماس وارد نکن."></textarea></label>
+ <button type="submit" class="primary">دریافت پاسخ‌های آزمایشی و بازخورد</button><p id="pilotStatus" role="status"></p></form>
+ <p class="small">اطلس ویژگی‌ها این متن را ترجمه کرده است. وزارت کار آمریکا این ترجمه را تأیید، پشتیبانی یا آزمایش نکرده است. این نسخهٔ آزمایشی، نسخهٔ رسمی فارسی آزمون نیست.</p><p class="small" lang="en" dir="ltr">This page includes information from the O*NET Career Exploration Tools by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the <a href="https://www.onetcenter.org/license_toolsdev.html">O*NET Tools Developer License</a>. O*NET® is a trademark of USDOL/ETA. Trait Atlas has translated this content. USDOL/ETA has not approved, endorsed, or tested these modifications. Source: <a href="https://onetinterestprofiler.org/">O*NET® Interest Profiler</a>. <a href="./ONET-NOTICE.md">Modifications and disclaimers</a>.</p></section>`
+}
+
+export function connectTranslationPilot(main){
+ const form=main.querySelector('#persianPilotForm')
+ if(!form)return
+ const startedAt=new Date().toISOString()
+ form.addEventListener('change',()=>{
+  const count=form.querySelectorAll('input[type=radio]:checked').length
+  form.querySelector('#pilotProgress').textContent=count.toLocaleString('fa-IR')+' از ۳۰ پاسخ داده شده'
+ })
+ form.addEventListener('submit',event=>{
+  event.preventDefault()
+  if(!form.reportValidity())return
+  const payload={version:'onet-persian-wording-pilot-v1',purpose:'Translation comprehension and usability review; not validated; no career interpretation',language:'fa',id:crypto.randomUUID(),startedAt,completedAt:new Date().toISOString(),answers:translations.map((text,i)=>({question:i+1,persian:text,english:interestQuestions[i].text,response:Number(form.elements['pilot'+(i+1)].value)})),feedback:form.elements.feedback.value.trim()}
+  const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'}))
+  const link=document.createElement('a');link.href=url;link.download='persian-interest-pilot-'+payload.id.slice(0,8)+'.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
+  form.querySelector('#pilotStatus').textContent='فایل پاسخ‌ها آماده شد. این فایل فقط برای بررسی نسخهٔ آزمایشی است. هیچ پاسخی به سرور فرستاده نشده است.'
+ })
 }
